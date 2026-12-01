@@ -354,6 +354,11 @@
   #minimapBox.on { display: block; }
   #minimap { display: block; width: 190px; height: 106px; touch-action: none; cursor: pointer; }
   #minimapBox.small #minimap { display: none; }
+  #mmHunt { display: none; width: 100%; margin-top: 4px; padding: 4px 6px; border-radius: 6px; border: 1px solid rgba(255,120,80,0.7);
+    background: rgba(60,14,8,0.85); color: #ffd2b8; font: 700 11px/1.2 inherit; letter-spacing: 0.5px; cursor: pointer; text-align: center; }
+  #mmHunt.on { display: block; }
+  #mmHunt small { display: block; font-weight: 500; opacity: 0.8; font-size: 10px; }
+  #minimapBox.small #mmHunt { display: none; }
   #minimapBox.small { padding: 2px; }
   #mmToggle { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line);
     background: rgba(20,24,15,0.9); color: var(--amber); font-size: 13px; line-height: 1; padding: 0; cursor: pointer; }
@@ -1464,7 +1469,7 @@
     <div id="mapActions"></div>
     <div id="selWrap"><div id="selectionPanel"></div><div id="cmdPanel"></div></div>
     <div id="groupBar"></div>
-    <div id="minimapBox"><canvas id="minimap"></canvas><button id="mmToggle" aria-label="Hide map">&#8722;</button></div>
+    <div id="minimapBox"><canvas id="minimap"></canvas><button id="mmToggle" aria-label="Hide map">&#8722;</button><button id="mmHunt" type="button"></button></div>
     <div id="zoomControls">
       <button id="homeBtn" aria-label="Centre on my base">&#x2302;</button>
       <button id="viewBtn" aria-label="Combat view" title="Combat view (V)">&#9678;</button>
@@ -1537,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 524 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 525 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -4439,7 +4444,8 @@
       else unloadApc(u, true);                                                            // passengers bail out, wounded
     }
     for (const u of state.units) if (u.hp <= 0 && !u.entered){ stat(u.owner, 'lost'); stat(killerOf(u), 'kills');
-      if (u.deployAt && u.owner === ME){ u.deployAt = null; showMsg(assetName(u.type) + ' destroyed - deploy failed'); } }
+      if ((u.deployAt || u.deployMs > 0 || u.undeployMs > 0) && u.owner === ME && DEPLOYS[u.type]){
+        showMsg(assetName(u.type) + (u.undeployMs > 0 ? ' destroyed while packing up' : ' destroyed - deploy failed')); u.deployAt = null; u.deployMs = 0; u.undeployMs = 0; } }
     for (const u of state.units) if (u.hp <= 0 && u.type === 'tanker') releaseBay(u);
     for (const u of state.units) if (u.hp <= 0 && !u.entered && !u.flying && u.category === 'vehicles') vehicleWreckFx(u);
     for (const u of state.units) if (u.hp <= 0 && u.flying && !u.entered && !u.strike && !u._crashed){ u._crashed = 1; if ((u.alt == null ? 1 : u.alt) > 0.15) startCrash(u); else vehicleWreckFx(u); }
@@ -20548,7 +20554,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 524 · 1 DEC';
+  const GAME_BUILD = 'BUILD 525 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20699,7 +20705,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 524 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 525 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
@@ -22188,6 +22194,26 @@
       g.strokeStyle = `rgba(255,70,50,${1 - f})`; g.lineWidth = 2 * px;
       g.beginPath(); g.arc(a.x, a.y, (8 + f * 22) * px, 0, Math.PI * 2); g.stroke();
     }
+    // the last enemy buildings: count them, ring the scouted ones
+    { const H = MM.hunt || (MM.hunt = { el: document.getElementById('mmHunt'), i: 0, known: [] });
+      const foes = Object.keys(state.players).filter(o => o !== ME && !allied(o, ME) && state.players[o].defeatedAt == null);
+      const left = [];
+      for (const o of foes){
+        const bs = state.buildings.filter(b => b.owner === o && b.hp > 0 && !b.sold);
+        const mhq = state.units.filter(u => u.owner === o && u.hp > 0 && u.type === 'mobile_hq');
+        const P = state.players[o], n = bs.length + mhq.length; P._peakB = Math.max(P._peakB || 0, n);
+        if (P._peakB >= 8 && (n <= 6 || !bs.some(b => b.type === 'construction_yard'))) left.push(...bs, ...mhq);
+      }
+      const on = left.length > 0 && !(typeof curMission === 'function' && curMission()) && !MP.on;
+      H.known = on ? left.filter(o => o.w ? fogExplored(o) : fogSees(o)) : [];
+      if (on){
+        const unk = left.length - H.known.length;
+        H.el.innerHTML = 'Enemy buildings left: ' + left.length + '<small>' + (H.known.length ? 'Click to find the next one' : 'None scouted yet') + (unk && H.known.length ? ' · ' + unk + ' not found' : '') + '</small>';
+        const a = 0.55 + 0.45 * Math.sin(now * 0.006);
+        for (const o of H.known){ g.beginPath(); g.arc(o.x, o.y, (14 + 10 * a) * px, 0, Math.PI * 2); g.lineWidth = 2.2 * px; g.strokeStyle = 'rgba(255,150,60,' + (0.35 + 0.6 * a) + ')'; g.stroke(); }
+      }
+      H.el.classList.toggle('on', on);
+    }
     // what the camera is looking at
     const cs = [[0, 0], [VW, 0], [VW, VH], [0, VH]].map(([x, y]) => getWorldPointFromScreen(x, y));
     g.beginPath(); cs.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath();
@@ -22207,6 +22233,10 @@
     focusOn(Math.max(0, Math.min(WORLD_W, q.x)), Math.max(0, Math.min(WORLD_H, q.y)));
     MM.next = 0;
   }
+  document.getElementById('mmHunt').addEventListener('click', (e) => { e.stopPropagation();
+    const H = MM.hunt; if (!H || !H.known.length) return;
+    const k = H.known.slice().sort((a, b) => a.id < b.id ? -1 : 1), o = k[(H.i++) % k.length];
+    focusOn(o.x, o.y); MM.next = 0; });
   MM.el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); MM.drag = true; MM.el.setPointerCapture(e.pointerId); mmJump(e); });
   MM.el.addEventListener('pointermove', (e) => { if (MM.drag){ e.preventDefault(); mmJump(e); } });
   MM.el.addEventListener('pointerup', () => { MM.drag = false; });
