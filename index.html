@@ -1537,7 +1537,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 523 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 524 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -4438,7 +4438,8 @@
       if (u.flying){ for (const c of u.cargo) stat(c.owner, 'lost'); u.cargo = []; }       // a transport shot down takes its troops with it
       else unloadApc(u, true);                                                            // passengers bail out, wounded
     }
-    for (const u of state.units) if (u.hp <= 0 && !u.entered){ stat(u.owner, 'lost'); stat(killerOf(u), 'kills'); }
+    for (const u of state.units) if (u.hp <= 0 && !u.entered){ stat(u.owner, 'lost'); stat(killerOf(u), 'kills');
+      if (u.deployAt && u.owner === ME){ u.deployAt = null; showMsg(assetName(u.type) + ' destroyed - deploy failed'); } }
     for (const u of state.units) if (u.hp <= 0 && u.type === 'tanker') releaseBay(u);
     for (const u of state.units) if (u.hp <= 0 && !u.entered && !u.flying && u.category === 'vehicles') vehicleWreckFx(u);
     for (const u of state.units) if (u.hp <= 0 && u.flying && !u.entered && !u.strike && !u._crashed){ u._crashed = 1; if ((u.alt == null ? 1 : u.alt) > 0.15) startCrash(u); else vehicleWreckFx(u); }
@@ -20547,7 +20548,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 523 · 1 DEC';
+  const GAME_BUILD = 'BUILD 524 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20698,7 +20699,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 523 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 524 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
