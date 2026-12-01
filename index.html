@@ -1537,7 +1537,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 520 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 521 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -1608,6 +1608,7 @@
           <section class="sk-right">
             <div class="sk-card"><h3><i></i>Your army</h3><div class="factions" id="optFaction"></div><p class="sk-note" id="skFacNote"></p></div>
             <div class="sk-card" id="armySect"><h3><i></i>Armies on the field</h3><div class="ally-row" id="optArmies"></div></div>
+            <div class="sk-card" id="startSect"><h3><i></i>Your start</h3><div class="ally-row" id="optStart"></div></div>
             <div class="sk-card" id="enemySect"><h3><i></i>Enemies</h3><div id="optEnemy"></div></div>
             <div class="sk-card"><h3><i></i>Enemy commander</h3><div class="diffs" id="optDiff"></div><p class="diff-note" id="diffNote"></p></div>
             <details class="sk-card sk-more">
@@ -2258,6 +2259,11 @@
     // bases sit in the corners on raised plateaus; the map says how many armies and where
     const M = MAPS[currentMap] || {}, armies = MP.on ? 2 : Math.max(2, Math.min(M.players || 2, setup.armies || M.players || 2, SIDE_IDS.length));
     const spots = (M.bases || [[1865 * MAP_SCALE, 1965 * MAP_SCALE], [535 * MAP_SCALE, 435 * MAP_SCALE]]).slice(0, armies);
+    let pickK = 0;
+    if (!MP.on && !setup.humans && !setup.allAI && !(typeof curMission === 'function' && curMission()) && setup.startMap === currentMap && setup.startBase != null){
+      pickK = setup.startBase === 'random' ? ((((state && state.seed) >>> 0) || Math.floor(Math.random() * 1e9)) % spots.length) : setup.startBase | 0;
+      if (pickK > 0 && pickK < spots.length){ const t = spots[0]; spots[0] = spots[pickK]; spots[pickK] = t; } else pickK = 0;
+    }
     if (setup.testSwap && spots.length === 2) spots.reverse();
     const owners = SIDE_IDS.slice(0, spots.length), sides = [];
     const inMission = typeof curMission === 'function' && !!curMission();
@@ -2299,7 +2305,7 @@
     const rs = setup.testSwap ? {} : M.ramps || { player: ['n', 'w'], ai: ['s', 'e'] };
     for (const P of sides){
       // ramps face the middle of the map unless the map says otherwise
-      const r = rs[P.owner] || [P.baseY < WORLD_H / 2 ? 's' : 'n', P.baseX < WORLD_W / 2 ? 'e' : 'w'];
+      const r = (pickK ? rs[P.owner === SIDE_IDS[0] ? SIDE_IDS[pickK] : P.owner === SIDE_IDS[pickK] ? SIDE_IDS[0] : P.owner] : rs[P.owner]) || [P.baseY < WORLD_H / 2 ? 's' : 'n', P.baseX < WORLD_W / 2 ? 'e' : 'w'];
       // trimmed to the map: its walls stand just inside the map's edge
       const PM = MAP_BORDER + 24, px0 = Math.max(PM, P.baseX - plateauW / 2), px1 = Math.min(WORLD_W - PM, P.baseX + plateauW / 2),
             py0 = Math.max(PM, P.baseY - plateauH / 2), py1 = Math.min(WORLD_H - PM, P.baseY + plateauH / 2);
@@ -18960,6 +18966,30 @@
     requestAnimationFrame(() => center(current, false));
   }
   // one faction row per enemy army on the chosen map, and the alliance choice when there are 3 or more
+  // where each base sits on screen, in words (iso: screen x ~ x - y, screen y ~ x + y)
+  function baseWhere(b, all){
+    const cx = all.reduce((a, q) => a + q[0], 0) / all.length, cy = all.reduce((a, q) => a + q[1], 0) / all.length;
+    const sx = (b[0] - cx) - (b[1] - cy), sy = ((b[0] - cx) + (b[1] - cy)) / 2;
+    if (Math.hypot(sx, sy) < 1) return 'Middle';
+    const a = Math.round(Math.atan2(sy, sx) / (Math.PI / 4));
+    return { 0: 'Right', 1: 'Bottom right', 2: 'Bottom', 3: 'Bottom left', 4: 'Left', '-4': 'Left', '-3': 'Top left', '-2': 'Top', '-1': 'Top right' }[a];
+  }
+  function renderStartPick(){
+    const box = document.getElementById('optStart'); if (!box) return;
+    const M = MAPS[setup.map] || {}, n = Math.max(2, Math.min(setup.armies || M.players || 2, M.players || 2));
+    const spots = (M.bases || [[1865, 1965], [535, 435]]).slice(0, n);       // same default as the battle
+    document.getElementById('startSect').style.display = spots.length >= 2 ? '' : 'none';
+    if (setup.startMap !== setup.map || (setup.startBase !== 'random' && !(setup.startBase < spots.length))){ setup.startBase = 0; setup.startMap = setup.map; }
+    box.innerHTML = ''; box.style.gridTemplateColumns = 'repeat(' + Math.min(3, spots.length + 1) + ', 1fr)';
+    const add = (v, name, note) => {
+      const b = document.createElement('button'); b.className = setup.startBase === v ? 'sel' : '';
+      b.innerHTML = '<b></b><small></small>'; b.querySelector('b').textContent = name; b.querySelector('small').textContent = note;
+      b.onclick = () => { setup.startBase = v; setup.startMap = setup.map; renderStartPick(); };
+      box.appendChild(b);
+    };
+    spots.forEach((p, i) => add(i, baseWhere(p, spots), i === 0 ? 'The usual start' : 'Base ' + (i + 1)));
+    add('random', 'Random', 'Picked when the battle starts');
+  }
   function renderEnemies(){
     const most = (MAPS[setup.map] && MAPS[setup.map].players) || 2;
     if (!setup.armies || setup.armies > most || setup.armyMap !== setup.map){ setup.armies = most; setup.armyMap = setup.map; }
@@ -18972,6 +19002,7 @@
       b.onclick = () => { setup.armies = k; renderEnemies(); };
       ar.appendChild(b);
     }
+    renderStartPick();
     setup.aiFactions = setup.aiFactions || [];
     while (setup.aiFactions.length < SIDE_IDS.length - 1) setup.aiFactions.push('random');
     const eb = document.getElementById('optEnemy'); if (!eb) return; eb.innerHTML = '';
@@ -20505,7 +20536,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 520 · 1 DEC';
+  const GAME_BUILD = 'BUILD 521 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20656,7 +20687,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 520 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 521 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
