@@ -1537,7 +1537,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 522 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 523 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -5387,9 +5387,14 @@
   function deployArrival(u){
     const A = u.deployAt;
     if (!A || u.deployMs > 0) return;
-    if (u.moveTarget && (Math.abs(u.moveTarget.x - A.x) > 1 || Math.abs(u.moveTarget.y - A.y) > 1)){ u.deployAt = null; return; }
-    const d = Math.hypot(u.x - A.x, u.y - A.y);
-    if (u.moveTarget && d > 10) return;
+    if (u.moveTarget && (Math.abs(u.moveTarget.x - A.x) > 1 || Math.abs(u.moveTarget.y - A.y) > 1)){
+      u.deployAt = null; if (u.owner === ME) msgFor(state.players[u.owner], 'Deploy cancelled - new orders'); return; }
+    const d = Math.hypot(u.x - A.x, u.y - A.y), now = state.elapsed || 0;
+    if (A.best == null || d < A.best - 4){ A.best = d; A.bestT = now; }               // still getting closer
+    const stalled = now - (A.bestT || now) > 2000 * GAME_SPEED;
+    if (u.moveTarget && d > 60 && now - (A.bestT || now) > 20000 * GAME_SPEED){
+      u.deployAt = null; u.moveTarget = null; u.nav = null; msgFor(state.players[u.owner], "Couldn't reach the deploy spot"); return; }
+    if (u.moveTarget && d > 10 && !(d <= 60 && stalled)) return;
     if (d > 60){ u.deployAt = null; msgFor(state.players[u.owner], "Couldn't reach the deploy spot"); return; }
     if (!deploySpotOk(DEPLOYS[u.type].bld, A.x, A.y, A.flip).ok){ u.deployAt = null; msgFor(state.players[u.owner], 'The deploy spot is blocked now'); return; }
     u.x = A.x; u.y = A.y; u.moveTarget = null; u.deployFlip = A.flip; u.deployAt = null;
@@ -20542,7 +20547,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 522 · 1 DEC';
+  const GAME_BUILD = 'BUILD 523 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20693,7 +20698,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 522 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 523 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
