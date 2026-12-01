@@ -1537,7 +1537,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 521 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 522 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -7357,6 +7357,9 @@
         if (Math.abs(x - b.x) < (fp.w + b.w)/2 + lane && Math.abs(y - b.y) < (fp.h + b.h)/2 + lane) return false;
       }
       if (aiBlocksRamp(pl, x, y, fp.w, fp.h)) return false;
+      if (type !== 'refinery'){ const rf = footprint('refinery', false);
+        for (const o of oilFields()){ if (o.amount <= 0 || !o.pad || padTaken(o.pad)) continue;
+          if (Math.abs(x - o.pad.x) < (fp.w + rf.w) / 2 + 24 && Math.abs(y - o.pad.y) < (fp.h + rf.h) / 2 + 24) return false; } }
       return isValidPlacement(p, type, x, y, f).ok;
     };
     const flips = (EXITS_FROM[type] || type === 'airport') && !NO_FLIP[type] ? [false, true] : [false];
@@ -7749,14 +7752,15 @@
     const counter = !!C.counterAt && ready.length >= Math.max(3, Math.ceil(size * 0.5));
     const marching = C.waves.some(w => !w.done && !w.raid && w.stage === 'march' && aiWaveUnits(w).length >= 3);
     const capFull = mine.length >= 30 + 10 * Math.max(1, Math.min(3, DIFF().tier)) - 3;      // at the unit cap: no point holding back
-    if (!(C.defending > 0) && (counter || (!needsArmour && ready.length >= size && (due || ready.length >= size * 2 || capFull) && (!marching || ready.length >= size * 2 || capFull)))){
+    if (!(C.defending > 0) && (counter || (!needsArmour && ready.length >= size && (due || (!DIFF().smallWaves && (ready.length >= size * 2 || capFull))) && (!marching || ready.length >= size * 2 || capFull)))){
       const target = aiAssaultTarget(front.rally);
       if (target){
-        const ground = ready.filter(u => !u.flying);
+        const go = DIFF().smallWaves ? ready.slice().sort((a, b) => Math.hypot(a.x - front.rally.x, a.y - front.rally.y) - Math.hypot(b.x - front.rally.x, b.y - front.rally.y)).slice(0, size) : ready;
+        const ground = go.filter(u => !u.flying);
         const route = aiRoute(front.rally, { x: target.x, y: target.y });
-        const w = { ids: ready.map(u => u.id), start: ready.length, route, leg: 0, stage: 'march', style: aiStyleFor(ground), legT: 0 };
-        let inf = ready.filter(u => u.category === 'infantry');
-        for (const apc of ready.filter(u => u.type === 'apc')){
+        const w = { ids: go.map(u => u.id), start: go.length, route, leg: 0, stage: 'march', style: aiStyleFor(ground), legT: 0 };
+        let inf = go.filter(u => u.category === 'infantry');
+        for (const apc of go.filter(u => u.type === 'apc')){
           if (!inf.length) break;
           orderBoard(inf.slice(0, apc.capacity), apc); inf = inf.slice(apc.capacity); w.waitMs = 6000;
         }
@@ -7919,7 +7923,8 @@
     } else if (!building) aiUpgrade(p);
     if (aiTankers(p)) saving = true;
     if (DIFF().sandbox) return;            // test mode: base building only
-    if (!saving && !p.broke && !p.expandSave) aiProduce(p);
+    const atCap = DIFF().armyCap && state.units.filter(u => u.owner === AI_ID && u.hp > 0 && (u.category === 'infantry' || u.category === 'vehicles' || u.flying) && !u.engineer).length >= DIFF().armyCap;
+    if (!saving && !p.broke && !p.expandSave && !atCap) aiProduce(p);
 
     aiRallies(p);
     aiCommand(p, dt);
@@ -8016,8 +8021,9 @@
       for (let n = 0; n < 2; n++){
         let best = null, bs = -Infinity;
         // along the back edge first: the rig at the rim, its lane and refinery running in toward the base
-        for (const inset of [SPOT_HALF + 10, SPOT_HALF + 45, SPOT_HALF + 80, SPOT_HALF + RING_IN, SPOT_HALF + RING_IN + 35, SPOT_HALF + RING_IN + 70]) for (let x = pl.x - pl.w / 2 + SPOT_HALF + 10; x <= pl.x + pl.w / 2 - SPOT_HALF - 10; x += 30){
-          const y = pl.y - pl.h / 2 + inset;
+        for (const inset of [SPOT_HALF + 10, SPOT_HALF + 45, SPOT_HALF + 80, SPOT_HALF + RING_IN, SPOT_HALF + RING_IN + 35, SPOT_HALF + RING_IN + 70]) for (let xx = pl.x - pl.w / 2 + SPOT_HALF + 10; xx <= pl.x + pl.w / 2 - SPOT_HALF - 10; xx += 30){
+          const back = P.baseY > WORLD_H / 2 ? 1 : -1;                 // the platform edge away from the middle
+          const x = back < 0 ? xx : 2 * pl.x - xx, y = pl.y + back * (pl.h / 2 - inset);
           if (!onTop(x, y) || !hqClear(x, y) || !clear(x, y, 420)) continue;
           const sc = Math.min(...ramps.map(r => Math.hypot(x - r.inner.x, y - r.inner.y))) - inset + (roadGap(x - SPOT_HALF, y - SPOT_HALF, x + SPOT_HALF, y + SPOT_HALF) < 40 ? 400 : 0);   // beside a road
           if (sc > 220 && sc > bs){ bs = sc; best = { x, y }; }
@@ -18619,7 +18625,7 @@
 
   // ---------- Front end: loading, menu, setup, results ----------
   const DIFFS = {
-    easy:   { name: 'Recruit',   blurb: 'Learn the ropes: rare, small attacks', think: 3600, income: 0.45, wave: 3, grow: 3, tier: 1, firstWave: 360000, waveGap: 150000, noRaids: true },
+    easy:   { smallWaves: true, armyCap: 12, name: 'Recruit',   blurb: 'Learn the ropes: rare, small attacks', think: 3600, income: 0.45, wave: 3, grow: 3, tier: 1, firstWave: 360000, waveGap: 150000, noRaids: true },
     normal: { name: 'Veteran',   blurb: 'A fair fight',                 think: 1800, income: 0.85, wave: 5, grow: 6, tier: 2, firstWave: 210000, waveGap: 80000 },
     hard:   { name: 'Commander', blurb: 'Faster build-up and economy',  think: 1000, income: 1.3, wave: 7, tier: 3, firstWave: 110000, waveGap: 45000 },
     brutal: { name: 'Warlord',   blurb: 'Relentless waves, huge income', think: 650, income: 1.7, wave: 8, tier: 4, firstWave: 80000,  waveGap: 30000 },
@@ -20536,7 +20542,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 521 · 1 DEC';
+  const GAME_BUILD = 'BUILD 522 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20687,7 +20693,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 521 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 522 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
