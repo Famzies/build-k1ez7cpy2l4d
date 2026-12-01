@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 527 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 528 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -16312,8 +16312,8 @@
   // ground/centre anchor and, for bodies, where a turret, gun or rotor mounts on it.
   const VEH = SPRITES.vehicles;
   if (!SPRITES.veh_tanker){ const fr = VEH.meta.frames; for (const k in fr) if (k.startsWith('drone_truck.closed.')) fr['tanker.body.' + k.split('.').pop()] = fr[k]; }
-  const VIS = { inf: 1.3, veh: 1.5 };      // looks only: infantry +30%, ground vehicles +50% (creator, 30 Nov 2026)
-  const visK = (u) => u.flying ? 1 : u.category === 'infantry' ? VIS.inf : u.category === 'vehicles' ? VIS.veh : 1;
+  const VIS = { inf: 1.3, veh: 1.5, air: 1.5 };      // aircraft: creator 1 Dec 2026      // looks only: infantry +30%, ground vehicles +50% (creator, 30 Nov 2026)
+  const visK = (u) => u.flying ? VIS.air : u.category === 'infantry' ? VIS.inf : u.category === 'vehicles' ? VIS.veh : 1;
   const VEH_SCALE = 0.85;    // keeps vehicles and aircraft in proportion with the buildings and soldiers
   const VEH_BODY = { mobile_refinery: 'body', strike_drone: 'body', tanker: 'body', tank: 'hull', artillery: 'body', drone_truck: 'closed', fighter: 'body', helicopter: 'body', bomber: 'closed', gunship: 'body', transport_heli: 'body', recon_drone: 'body', mlrs: 'body', heavy_tank: 'hull', flak_truck: 'body', apc: 'body', repair_truck: 'body', mobile_hq: 'body', medic_truck: 'body' };
   // newer vehicles have their own sheet (SPRITES.veh_<type>) in the same frame format
@@ -16500,6 +16500,15 @@
     ctx.restore();
   }
   function drawAircraftSprite(u, color){
+    const k = VIS.air || 1;
+    if (k === 1) return drawAircraftSprite1(u, color);
+    const pp = project(u.x, u.y), sy = pp.y - airLift(u);
+    ctx.save(); ctx.translate(pp.x, sy); ctx.scale(k, k); ctx.translate(-pp.x, -sy);
+    const r = drawAircraftSprite1(u, color);
+    ctx.restore();
+    return r && r.y != null ? Object.assign({}, r, { x: r.x != null ? pp.x + (r.x - pp.x) * k : r.x, y: sy + (r.y - sy) * k }) : r;
+  }
+  function drawAircraftSprite1(u, color){
     const proj = project(u.x, u.y);
     const bob = u.type === 'helicopter' ? 0.8 : u.type === 'gunship' ? 1.2 : 0;
     const lift = airLift(u) + Math.sin(state.time*0.0025 + (u.nid || 0) * 1.7) * bob * Math.min(1, u.alt);
@@ -18688,6 +18697,7 @@
       economic: { expand: 'Every oil field we take is one they lose.', defendOil: 'Protect the refineries - that is our money!', raid: 'Cut their supply. Hit the oil.' } };
     for (const f in LEADERS) for (const l of LEADERS[f]) l.lines = Object.assign({}, STYLE_LINES[l.style] || {}, l.lines); }
   const LEADER_STYLES = {"aggressive": {"label": "Aggressive", "mods": {"firstWave": 0.7, "waveGap": 0.75, "wave": -1}}, "defensive": {"label": "Defensive", "mods": {"firstWave": 1.35, "waveGap": 1.25, "wave": 3}, "defs": true}, "economic": {"label": "Economic", "mods": {"firstWave": 1.15, "waveGap": 1.05, "wave": 1}, "expandMs": 140000}};
+  for (const f in LEADERS) for (const l of LEADERS[f]) l.img = l.id + '.webp';      // portraits: assets/leaders (build 528)
   const leaderById = (id) => { for (const f in LEADERS) for (const l of LEADERS[f]) if (l.id === id) return l; return null; };
   let AI_STYLE = null;               // the play style of the AI that is thinking right now
   const DIFF_STYLED = {};
@@ -20571,7 +20581,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 527 · 1 DEC';
+  const GAME_BUILD = 'BUILD 528 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20722,7 +20732,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 527 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 528 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
@@ -20926,6 +20936,15 @@
         advisor('unit_ready'); await wait(300); rep.advBefore = (document.getElementById('advisor') || {}).className;
         replayBattle(true); await wait(1200); rep.advAfter = ((document.getElementById('advisor') || {}).className || '') + '|' + ((document.getElementById('advisor') || {}).innerText || '');
         await shot('restart');
+        rep.errors = ERRORS.map(e => e.msg); rep.done = true; await window.desktop.testReport(rep); return;
+      }
+      if (cfg.flow === 'aprobe'){             // async probe: cfg.js is an async function body; it may await wait()/shot()
+        await new Promise(r => setTimeout(r, 1500));
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const shot = (name) => window.desktop.testCapture(name);
+        Object.assign(setup, { map: cfg.map || 'desert', faction: 'oil', aiFaction: 'frost', aiFactions: ['frost'], armies: 2, seed: 7 });
+        startBattle(); await wait(2000); battleBegin(); delete setup.seed;
+        try { rep.out = await eval('(async () => {' + cfg.js + '})()'); } catch (e){ rep.out = String(e); }
         rep.errors = ERRORS.map(e => e.msg); rep.done = true; await window.desktop.testReport(rep); return;
       }
       if (cfg.flow === 'lineup'){
