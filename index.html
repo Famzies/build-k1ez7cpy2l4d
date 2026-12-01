@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 526 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 527 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -3372,7 +3372,7 @@
       const f = oilFields().find(o => o.pad && Math.abs(o.pad.x - x) < 2 && Math.abs(o.pad.y - y) < 2);
       if (!f) return { ok: false, reason: 'Unpack it right over an oil spot' };
       if (f.amount <= 0) return { ok: false, reason: 'This oil spot has run dry' };
-      if (padTaken(f.pad)) return { ok: false, reason: 'There is already a refinery on this spot' };
+      if (padTaken(f.pad)){ const b = padBlocker(f.pad); return { ok: false, reason: b && b.type === 'refinery' && b.owner === ME ? 'There is already a refinery on this spot' : padWhy(f) || 'There is already a refinery on this spot' }; }
       return { ok: true };
     }
     const f = footprint(type, flip), hw = f.w / 2 + 6, hh = f.h / 2 + 6, e0 = getElevation(x, y);
@@ -3587,7 +3587,10 @@
       ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.stroke(); ctx.shadowBlur = 0;
       const top = box.reduce((a, b) => b.y < a.y ? b : a), cxp = box.reduce((s, b) => s + b.x, 0) / 4;
       const name = BLD_NAMES[type] || type, coarse = matchMedia('(pointer: coarse)').matches;
-      const help = !ok ? (type === 'refinery' ? 'Only on a glowing oil spot' : 'Can\'t build here') : coarse ? 'Tap to place' : (NO_FLIP[type] ? 'Click to place · Right-click cancels' : 'Click to place · R turns · Right-click cancels');
+      const why = !ok && type === 'refinery' ? (() => { const q = placement.pos || lastPointerWorld; let best = null, bd = OIL_SPOT * 0.9 + 40;
+        for (const f of oilFields()){ if (!f.pad || !fogExplored(f.pad)) continue; const d = Math.hypot(f.pad.x - q.x, f.pad.y - q.y); if (d < bd){ bd = d; best = f; } }
+        if (!best) return ''; if (Math.abs(best.pad.x - gp.x) < 2 && Math.abs(best.pad.y - gp.y) < 2 || best.amount <= 0 || padTaken(best.pad)) return padWhy(best) || (placement.deploy ? deploySpotOk('refinery', best.pad.x, best.pad.y, false).reason : '') || ''; return ''; })() : '';
+      const help = !ok ? (type === 'refinery' ? (why || 'Only on a glowing oil spot') : 'Can\'t build here') : coarse ? 'Tap to place' : (NO_FLIP[type] ? 'Click to place · Right-click cancels' : 'Click to place · R turns · Right-click cancels');
       let tag = document.getElementById('placeTag');
       if (!tag){ tag = document.createElement('div'); tag.id = 'placeTag'; tag.innerHTML = '<b></b><span></span>'; document.getElementById('main').appendChild(tag); }
       if (tag.dataset.k !== name + help){ tag.dataset.k = name + help; tag.querySelector('b').textContent = name; tag.querySelector('span').textContent = help; }
@@ -8160,6 +8163,15 @@
     }
     return null;
   }
+  const padBlocker = (pad) => state.buildings.find(b => b.hp > 0 && Math.abs(b.x - pad.x) < (b.w + BUILDING_TYPES.refinery.w) / 2 - 4 && Math.abs(b.y - pad.y) < (b.h + BUILDING_TYPES.refinery.h) / 2 - 4);
+  function padWhy(f){
+    if (f.amount <= 0) return 'This oil spot has run dry';
+    const b = padBlocker(f.pad); if (!b) return '';
+    const nm = (typeof BLD_NAMES !== 'undefined' && BLD_NAMES[b.type]) || String(b.type).replace(/_/g, ' ');
+    if (b.owner === ME) return 'Blocked by your ' + nm + (b.constructing ? ' (being built)' : '');
+    if (b.owner !== 'neutral' && !allied(b.owner, ME) && !fogExplored(b)) return 'Blocked by an enemy building you haven\'t scouted';
+    return 'Blocked by ' + (b.owner === 'neutral' ? 'a ' : allied(b.owner, ME) ? 'an allied ' : 'an enemy ') + nm + (b.constructing ? ' (being built)' : '');
+  }
   const padTaken = (pad) => state.buildings.some(b => b.hp > 0 && Math.abs(b.x - pad.x) < (b.w + BUILDING_TYPES.refinery.w) / 2 - 4 && Math.abs(b.y - pad.y) < (b.h + BUILDING_TYPES.refinery.h) / 2 - 4);
   // a refinery being placed near a marked spot lands on it
   const GRID = 20;                     // the building grid, in world units
@@ -8194,13 +8206,16 @@
     const placing = placement && placement.type === 'refinery', def = BUILDING_TYPES.refinery, t = state.time || 0;
     for (const f of oilFields()){
       const pad = f.pad;
-      if (!pad || f.amount <= 0 || padTaken(pad)) continue;
+      if (!pad) continue;
+      const taken = f.amount <= 0 || padTaken(pad);
+      if (taken && !(placing && fogExplored(pad))) continue;
       if (!placing && !(f.home === ME || fogExplored(pad))) continue;
       const a = placing ? 0.55 + 0.3 * Math.sin(t * 0.006) : 0.22;
       let rgb = '217,164,58';
       if (placing){
         const now = performance.now();
-        if (!(f._okT > now - 400)){ f._okT = now; f._ok = (placement.deploy ? deploySpotOk('refinery', pad.x, pad.y, false) : isValidPlacement0(state.players[ME], 'refinery', pad.x, pad.y, false)).ok; }
+        if (taken) f._ok = false;
+        else if (!(f._okT > now - 400)){ f._okT = now; f._ok = (placement.deploy ? deploySpotOk('refinery', pad.x, pad.y, false) : isValidPlacement0(state.players[ME], 'refinery', pad.x, pad.y, false)).ok; }
         rgb = f._ok ? '110,235,160' : '255,90,70';
       }
       const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => project(pad.x + sx * OIL_SPOT / 2, pad.y + sy * OIL_SPOT / 2));
@@ -20556,7 +20571,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 526 · 1 DEC';
+  const GAME_BUILD = 'BUILD 527 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20707,7 +20722,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 526 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 527 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
