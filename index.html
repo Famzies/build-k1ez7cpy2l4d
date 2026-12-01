@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 525 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 526 · 1 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -6278,6 +6278,8 @@
     const ls = document.getElementById('ldrSay'); if (ls){ ls.classList.remove('on'); ls.innerHTML = ''; } clearTimeout(leaderSay.t);
     try { msgEl.style.opacity = '0'; msgEl.textContent = ''; clearTimeout(showMsg._t); } catch (e){}
     const t = document.getElementById('placeTag'); if (t) t.style.display = 'none';
+    { const db = document.getElementById('defeatBanner'); if (db){ db.style.opacity = 0; db.innerHTML = ''; } clearTimeout(defeatBanner.t); }
+    try { if (MM.hunt){ MM.hunt.cur = null; MM.hunt.i = 0; } } catch (e){}
     const c = document.getElementById('ldrIntro'); if (c) c.classList.remove('on'); leaderIntro.waiting = false;
     clearAdvisor();
   }
@@ -20554,7 +20556,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 525 · 1 DEC';
+  const GAME_BUILD = 'BUILD 526 · 1 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20705,7 +20707,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 525 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 526 · 1 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
@@ -22210,7 +22212,10 @@
         const unk = left.length - H.known.length;
         H.el.innerHTML = 'Enemy buildings left: ' + left.length + '<small>' + (H.known.length ? 'Click to find the next one' : 'None scouted yet') + (unk && H.known.length ? ' · ' + unk + ' not found' : '') + '</small>';
         const a = 0.55 + 0.45 * Math.sin(now * 0.006);
-        for (const o of H.known){ g.beginPath(); g.arc(o.x, o.y, (14 + 10 * a) * px, 0, Math.PI * 2); g.lineWidth = 2.2 * px; g.strokeStyle = 'rgba(255,150,60,' + (0.35 + 0.6 * a) + ')'; g.stroke(); }
+        for (const o of H.known){ if (o === H.cur) continue; g.beginPath(); g.arc(o.x, o.y, (6 + 3 * a) * px, 0, Math.PI * 2); g.lineWidth = 1.6 * px; g.strokeStyle = 'rgba(255,150,60,' + (0.4 + 0.5 * a) + ')'; g.stroke(); }
+        if (H.cur && H.known.includes(H.cur)){ const o = H.cur;
+          g.beginPath(); g.arc(o.x, o.y, (12 + 9 * a) * px, 0, Math.PI * 2); g.lineWidth = 3 * px; g.strokeStyle = 'rgba(255,235,120,' + (0.6 + 0.4 * a) + ')'; g.stroke();
+          g.beginPath(); g.arc(o.x, o.y, 4 * px, 0, Math.PI * 2); g.fillStyle = '#ffe878'; g.fill(); }
       }
       H.el.classList.toggle('on', on);
     }
@@ -22236,7 +22241,7 @@
   document.getElementById('mmHunt').addEventListener('click', (e) => { e.stopPropagation();
     const H = MM.hunt; if (!H || !H.known.length) return;
     const k = H.known.slice().sort((a, b) => a.id < b.id ? -1 : 1), o = k[(H.i++) % k.length];
-    focusOn(o.x, o.y); MM.next = 0; });
+    H.cur = o; focusOn(o.x, o.y); MM.next = 0; });
   MM.el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); MM.drag = true; MM.el.setPointerCapture(e.pointerId); mmJump(e); });
   MM.el.addEventListener('pointermove', (e) => { if (MM.drag){ e.preventDefault(); mmJump(e); } });
   MM.el.addEventListener('pointerup', () => { MM.drag = false; });
