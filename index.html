@@ -1515,7 +1515,7 @@
           <div class="sk-card pz-info" id="pzInfo"></div>
           <div class="sk-card pz-quick"><h3><i></i>Quick settings</h3>
       <button class="pause-toggle" id="sfxTgl"><span>Sound effects<small>Weapons, explosions and buttons</small></span><span class="switch"></span></button>
-      <button class="pause-toggle" id="voiceTgl"><span>Commander voice<small>"Construction complete", "Unit ready"...</small></span><span class="switch"></span></button>
+      <button class="pause-toggle" id="voiceTgl"><span>Advisor voice<small>"Construction complete", "Unit ready"...</small></span><span class="switch"></span></button>
       <button class="pause-toggle" id="autoPauseTgl"><span>Auto-pause when I leave<small>Pauses when you switch apps or tabs</small></span><span class="switch"></span></button>
           </div>
         </div>
@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 528 · 1 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 529 · 2 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -1578,7 +1578,7 @@
             </div>
             <div class="sk-card"><h3><i></i>Audio</h3>
           <button class="pause-toggle" id="setSfx"><span>Sound effects<small>Weapons, explosions and buttons</small></span><span class="switch"></span></button>
-          <button class="pause-toggle" id="setVoice"><span>Commander voice<small>"Construction complete", "Unit ready"...</small></span><span class="switch"></span></button>
+          <button class="pause-toggle" id="setVoice"><span>Advisor voice<small>"Construction complete", "Unit ready"...</small></span><span class="switch"></span></button>
             </div>
           </div>
           <div class="st-col">
@@ -3187,6 +3187,22 @@
   const SOUND_ON = false;              // sound comes last: everything below stays silent until this is true
   const SND = { ctx: null, sfx: true, voice: true, last: {}, live: 0 };
   try { SND.sfx = localStorage.getItem('warcore.sfx') !== '0'; SND.voice = localStorage.getItem('warcore.voice') !== '0'; } catch (e) {}
+  // ---- recorded voices (files in assets/voice), independent of SOUND_ON ----
+  const VO_FILES = new Set(['base_attack','units_attack','enemy_near','enemy_air','engaging','enemy_bld_down','bld_lost','hq_lost','unit_ready','bld_ready',
+    'low_power','no_credits','oil_dry','derrick_got','derrick_lost','objective','reinforcements','counter','enemy_oil','scout_oil','tanker_attack','building',
+    'mission_win','mission_fail','enemy_defeated','refinery_ready','deploy_failed','bld_captured']);
+  const VO_TOP = { hq_lost: 3, mission_win: 4, mission_fail: 4, base_attack: 2, enemy_defeated: 2, counter: 2 };
+  const VO = { cache: {}, cur: null, curP: 0, last: {}, vol: 0.9 };
+  function voice(key, cool){
+    if (!SND.voice || !VO_FILES.has(key) || CMD.quiet) return;
+    const now = performance.now(); if (cool && now - (VO.last[key] || -1e9) < cool) return;
+    const pri = VO_TOP[key] || 1;
+    if (VO.cur && !VO.cur.paused && !VO.cur.ended){ if (pri <= VO.curP) return; VO.cur.pause(); }
+    let a = VO.cache[key]; if (!a){ a = VO.cache[key] = new Audio('assets/voice/advisor/' + key + '.mp3'); a.preload = 'auto'; }
+    try { a.currentTime = 0; a.volume = VO.vol; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e){ return; }
+    VO.cur = a; VO.curP = pri; VO.last[key] = now;
+  }
+  const VO_FROM_SAY = { 'Our tanker is under attack': 'tanker_attack', 'Building': 'building' };
   function sndInit(){
     if (!SOUND_ON) return;
     if (SND.ctx){ if (SND.ctx.state === 'suspended') SND.ctx.resume(); return; }
@@ -3258,7 +3274,7 @@
   // the commander's voice: short lines, each with its own cool-down so it never nags
   function say(text, cool, key){
     if (CMD.quiet) return;
-    { const ev = ADV_FROM_SAY[text]; if (ev) advisor(ev); }
+    { const ev = ADV_FROM_SAY[text]; if (ev) advisor(ev); else if (VO_FROM_SAY[text]) voice(VO_FROM_SAY[text], text === 'Building' ? 4000 : 20000); }
     if (!SOUND_ON) return;
     if (!SND.voice || !window.speechSynthesis) return;
     const now = performance.now(); key = key || text;
@@ -4448,7 +4464,7 @@
     }
     for (const u of state.units) if (u.hp <= 0 && !u.entered){ stat(u.owner, 'lost'); stat(killerOf(u), 'kills');
       if ((u.deployAt || u.deployMs > 0 || u.undeployMs > 0) && u.owner === ME && DEPLOYS[u.type]){
-        showMsg(assetName(u.type) + (u.undeployMs > 0 ? ' destroyed while packing up' : ' destroyed - deploy failed')); u.deployAt = null; u.deployMs = 0; u.undeployMs = 0; } }
+        showMsg(assetName(u.type) + (u.undeployMs > 0 ? ' destroyed while packing up' : ' destroyed - deploy failed')); voice('deploy_failed'); u.deployAt = null; u.deployMs = 0; u.undeployMs = 0; } }
     for (const u of state.units) if (u.hp <= 0 && u.type === 'tanker') releaseBay(u);
     for (const u of state.units) if (u.hp <= 0 && !u.entered && !u.flying && u.category === 'vehicles') vehicleWreckFx(u);
     for (const u of state.units) if (u.hp <= 0 && u.flying && !u.entered && !u.strike && !u._crashed){ u._crashed = 1; if ((u.alt == null ? 1 : u.alt) > 0.15) startCrash(u); else vehicleWreckFx(u); }
@@ -5436,7 +5452,7 @@
     b.hp = b.maxHp * Math.max(0.1, u.hp / u.maxHp);
     state.buildings.push(b);
     u.removed = true; u.selected = false;
-    msgFor(p, DEPLOYS[u.type].done);
+    msgFor(p, DEPLOYS[u.type].done); if (u.owner === ME && u.type === 'mobile_refinery') voice('refinery_ready');
     if (u.owner === ME) renderHud();
   }
   function packCommandPost(b){
@@ -5579,7 +5595,7 @@
     b.owner = owner; b.productionQueue = []; b.repairing = false; b.selected = false;
     to.buildings.push(b);
     stat(owner, 'bKills');
-    if (owner === ME) showMsg((BLD_NAMES[b.type] || labelFor(b.type)) + ' captured!');
+    if (owner === ME){ showMsg((BLD_NAMES[b.type] || labelFor(b.type)) + ' captured!'); voice('bld_captured'); }
     else showMsg('Your ' + (BLD_NAMES[b.type] || labelFor(b.type)) + ' was captured!');
     if (owner === ME || from.owner === ME) renderHud();
   }
@@ -6209,6 +6225,7 @@
     const now = performance.now();
     if (now - (ADV.last[evt] || -1e9) < A[1] || now - ADV.at < 3500) return;
     ADV.last[evt] = now; ADV.at = now; const gen = ADV.gen;
+    voice(evt);
     const me = state.players[ME]; if (!me) return;
     const fac = me.faction || setup.faction, F = FACTIONS[fac] || {};
     let box = document.getElementById('advisor');
@@ -6349,7 +6366,7 @@
       P.defeatedAt = state.elapsed || 0;
       for (const u of state.units) if (u.owner === o && u.hp > 0){ u.hp = 0; state.projectiles.push({ kind: 'blast', x1: u.x, y1: u.y, x2: u.x, y2: u.y, t: 0, alt: 0, endAlt: 0, radius: 40 }); }
       const f = FACTIONS[P.faction] || {}, left = Object.keys(state.players).filter(k => k !== ME && !allied(k, ME) && state.players[k].defeatedAt == null).length;
-      leaderSay(o, 'defeated');
+      leaderSay(o, 'defeated'); if (left && !allied(o, ME)) voice('enemy_defeated');
       defeatBanner(leaderLabel(leaderById(P.leader)) + ' defeated', left ? left + ' enem' + (left > 1 ? 'ies' : 'y') + ' left' : '', P.color);
     }
     if (!alive(ME)){ endGame(false); }
@@ -6357,7 +6374,7 @@
   }
 
   function endGame(won){
-    say(won ? 'Mission accomplished' : 'Mission failed', 0);
+    say(won ? 'Mission accomplished' : 'Mission failed', 0); voice(won ? 'mission_win' : 'mission_fail');
     if (state.vsAI) clearSave();
     state.gameOver = true;
     if (MP.host && MP.started) mpSend('end', { winner: won ? ME : 'ai', elapsed: Math.round(state.elapsed || 0), stats: state.stats });
@@ -20018,9 +20035,9 @@
   window.PROFILE = PROFILE;
   function syncSettings(){
     const set = (id, on) => document.getElementById(id).classList.toggle('on', !!on);
-    set('setSfx', SOUND_ON && SND.sfx); set('setVoice', SOUND_ON && SND.voice);
+    set('setSfx', SOUND_ON && SND.sfx); set('setVoice', SND.voice);
     set('setAutoPause', PAUSE.auto); set('setEdge', EDGE_SCROLL.on); set('setMmSmall', document.getElementById('minimapBox').classList.contains('small'));
-    for (const id of ['setSfx', 'setVoice']){ const b = document.getElementById(id); b.disabled = !SOUND_ON; b.querySelector('small').textContent = SOUND_ON ? b.dataset.note || b.querySelector('small').textContent : 'Coming soon'; }
+    for (const id of ['setSfx']){ const b = document.getElementById(id); b.disabled = !SOUND_ON; b.querySelector('small').textContent = SOUND_ON ? b.dataset.note || b.querySelector('small').textContent : 'Coming soon'; }
   }
   for (const id of ['setSfx', 'setVoice']){ const b = document.getElementById(id); b.dataset.note = b.querySelector('small').textContent; }
   document.getElementById('btnSettings').onclick = () => { document.getElementById('setName').value = PROFILE.name; syncSettings(); screen('scrSettings'); };
@@ -20581,7 +20598,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 528 · 1 DEC';
+  const GAME_BUILD = 'BUILD 529 · 2 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20732,7 +20749,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 528 · 1 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 529 · 2 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
@@ -22435,12 +22452,13 @@
     const m = document.getElementById('menuSound'); m.innerHTML = SND.sfx || SND.voice ? '&#128266;' : '&#128263;'; m.title = SND.sfx || SND.voice ? 'Mute' : 'Sound on';
     try { localStorage.setItem('warcore.sfx', SND.sfx ? '1' : '0'); localStorage.setItem('warcore.voice', SND.voice ? '1' : '0'); } catch (err) {}
     if (!SND.voice && window.speechSynthesis) speechSynthesis.cancel();
+    if (!SND.voice && typeof VO !== 'undefined' && VO.cur) VO.cur.pause();
   }
   document.getElementById('sfxTgl').onclick = () => { SND.sfx = !SND.sfx; syncSoundUI(); };
   document.getElementById('voiceTgl').onclick = () => { SND.voice = !SND.voice; syncSoundUI(); };
   document.getElementById('menuSound').onclick = () => { const on = !(SND.sfx || SND.voice); SND.sfx = SND.voice = on; syncSoundUI(); if (on) say('Sound on', 0); };
   syncSoundUI();
-  if (!SOUND_ON) for (const id of ['sfxTgl', 'voiceTgl', 'menuSound']) document.getElementById(id).style.display = 'none';
+  if (!SOUND_ON) for (const id of ['sfxTgl', 'menuSound']) document.getElementById(id).style.display = 'none';
   document.getElementById('autoPauseTgl').onclick = (e) => {
     PAUSE.auto = !PAUSE.auto; e.currentTarget.classList.toggle('on', PAUSE.auto);
     try { localStorage.setItem('warcore.autoPause', PAUSE.auto ? '1' : '0'); } catch (err) {}
