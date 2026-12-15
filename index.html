@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 529 · 2 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 530 · 15 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -1808,6 +1808,12 @@
     return false;
   }
   const hudBar = document.getElementById('hudBar');
+  // the menu is rebuilt whenever anything changes; a press on a card that was swapped out before the release still counts
+  { let down = null;
+    hudBar.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('button'); down = b && b.dataset.bt ? { el: b, bt: b.dataset.bt, x: e.clientX, y: e.clientY, x2: !!e.target.closest('.sqx') } : null; }, true);
+    hudBar.addEventListener('pointerup', (e) => { const d = down; down = null;
+      if (!d || d.x2 || d.el.isConnected || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
+      const nb = hudBar.querySelector('button[data-bt="' + d.bt + '"]'); if (nb && !nb.disabled && nb.onclick) nb.onclick(); }, true); }
   const hudTabs = document.getElementById('hudTabs');
   const selectionPanel = document.getElementById('selectionPanel');
   const creditsVal = document.getElementById('creditsVal');
@@ -2057,6 +2063,8 @@
   let lastPointerWorld = { x: 700, y: 450 };
   const BASE_PLACEMENT_RADIUS = 260;
   const PLACEMENT_PADDING = 6;
+  const DEF_PAD = 120;          // a defence's concrete pad is drawn about this wide, whatever its footprint
+  const artW = (type, w) => BUILDING_TYPES[type] && BUILDING_TYPES[type].category === 'defenses' ? Math.max(w * 1.1, DEF_PAD) : w * 1.1;
 
   const SIDE_IDS = ['player', 'ai', 'ai2', 'ai3', 'ai4', 'ai5'];
 
@@ -3449,8 +3457,8 @@
       if (f.amount <= 0) return { ok: false, reason: 'This oil spot has run dry' };
     } else for (const f of oilFields()){ if (Math.abs(x - f.x) < def.w / 2 + OIL_SPOT / 2 + 6 && Math.abs(y - f.y) < def.h / 2 + OIL_SPOT / 2 + 6) return { ok: false, reason: 'Keep the oil spot free for a refinery' }; }
     for (const b of state.buildings){
-      const overlapX = Math.abs(x - b.x) < (def.w + b.w)/2 * 1.1 + PLACEMENT_PADDING;      // room for the art, drawn a bit larger than the footprint
-      const overlapY = Math.abs(y - b.y) < (def.h + b.h)/2 * 1.1 + PLACEMENT_PADDING;
+      const overlapX = Math.abs(x - b.x) < (artW(type, def.w) + artW(b.type, b.w)) / 2 + PLACEMENT_PADDING;      // room for the art, drawn larger than the footprint
+      const overlapY = Math.abs(y - b.y) < (artW(type, def.h) + artW(b.type, b.h)) / 2 + PLACEMENT_PADDING;
       if (overlapX && overlapY) return { ok: false, reason: 'Overlaps another building' };
     }
     return { ok: true };
@@ -3499,7 +3507,7 @@
     const blds = state.buildings.filter(b => b.hp > 0), oils = oilFields();
     const state0 = (cx, cy) => {
       const x0 = cx - G / 2, y0 = cy - G / 2, x1 = cx + G / 2, y1 = cy + G / 2;
-      if (blds.some(b => Math.abs(cx - b.x) < b.w / 2 * 1.1 + PLACEMENT_PADDING && Math.abs(cy - b.y) < b.h / 2 * 1.1 + PLACEMENT_PADDING)) return 2;
+      if (blds.some(b => Math.abs(cx - b.x) < artW(b.type, b.w) / 2 + PLACEMENT_PADDING && Math.abs(cy - b.y) < artW(b.type, b.h) / 2 + PLACEMENT_PADDING)) return 2;
       if (collidesBlock(cx, cy, r) || collidesTerrain(cx, cy, r) || waterHit(cx, cy, 0, 0)) return 2;
       if (lanes.some(L => x1 > L.x0 && x0 < L.x1 && y1 > L.y0 && y0 < L.y1)) return 2;
       if (offRoad && roadHit(x0, y0, x1, y1)) return 2;
@@ -3827,6 +3835,21 @@
     }
     return null;
   }
+  // a free spot near a rally point: rings around it, away from where the others stand or are heading
+  function rallySpot(b, nu){
+    const R = b.rally, step = Math.max(nu.flying ? 36 : 26, (nu.radius || 10) * 2.6);
+    const taken = state.units.filter(o => o !== nu && o.owner === nu.owner && o.hp > 0 && !o.removed && !!o.flying === !!nu.flying).map(o => o.rallyAfter || o.moveTarget || o);
+    for (let ring = 0; ring < 9; ring++){
+      const n = ring ? ring * 6 : 1;
+      for (let i = 0; i < n; i++){
+        const a = i / n * Math.PI * 2 + ring * 0.5, x = R.x + Math.cos(a) * ring * step, y = R.y + Math.sin(a) * ring * step;
+        if (taken.some(t => Math.hypot(t.x - x, t.y - y) < step * 0.9)) continue;
+        if (!nu.flying && (collidesTerrain(x, y, nu.radius || 8) || waterHit(x, y, nu.radius || 8, 0))) continue;
+        return { x, y };
+      }
+    }
+    return { x: R.x + (Math.random() - 0.5) * 50, y: R.y + (Math.random() - 0.5) * 50 };
+  }
   function queueUnit(p, buildingType, unitType){
     if (MP.guest && MP.started && p === state.players[ME]){ mpCmd({ t: 'queue', b: buildingType, u: unitType }); return; }
     const cands = pb(p).filter(bb => bb.type === buildingType && !bb.constructing);
@@ -3919,7 +3942,7 @@
             if (state.units.length > nUnits){
               const nu = state.units[state.units.length - 1];
               if (nu.type !== 'tanker' && !nu.parked && !nu.flying){ nu.rallyAfter = lineUpSpot(b, { x: nu.x, y: nu.y, out: null, nx: Math.sign(nu.x - b.x) || 1, ny: 0 }, nu); nu.holdSpot = nu.rallyAfter; }
-              else if (b.rally && nu.type !== 'tanker' && !nu.parked) nu.rallyAfter = { x: b.rally.x + (Math.random() - 0.5) * 50, y: b.rally.y + (Math.random() - 0.5) * 50 };
+              else if (b.rally && nu.type !== 'tanker' && !nu.parked) nu.rallyAfter = rallySpot(b, nu);
             }
           }
         }
@@ -4265,6 +4288,7 @@
         }
       }
       if (u.flying && u.alt < 1 && u.type !== 'transport_heli' && (u.airState === 'ready' || u.airState === 'returning') && !u.parked && !(u.padHome && !u.moveTarget)) u.alt = Math.min(1, u.alt + dt/1600);
+      if (u.pendGuard && (!u.reloadAtAirport || u.airState === 'ready')){ u.guardId = u.pendGuard; u.pendGuard = null; u.moveTarget = null; u.attackTargetId = null; }
       if (u.reloadAtAirport){
         if (u.airState !== 'ready'){ handleAirReload(u, dt); continue; }
         if (shouldReturnToAirport(u) && beginReturn(u, false)){ handleAirReload(u, dt); continue; }
@@ -4891,7 +4915,7 @@
     if (!canAfford(p, POWER_UPGRADE_COSTS[lvl])){ msgFor(p, 'Not enough credits'); return; }
     p.credits -= POWER_UPGRADE_COSTS[lvl];
     b.level = lvl + 1; stat(p.owner, 'upgrades');
-    msgFor(p, 'Power plant upgraded: +' + POWER_MAKE[b.level] + ' power');
+    msgFor(p, 'Power plant upgraded: +' + (POWER_MAKE[b.level] - POWER_MAKE[b.level - 1]) + ' power (this plant now makes ' + POWER_MAKE[b.level] + ')');
     if (p.owner === ME) renderHud();
   }
 
@@ -5451,6 +5475,7 @@
     if (u.deployFlip && !NO_FLIP[b.type]){ b.flip = true; const f = footprint(b.type, true); b.w = f.w; b.h = f.h; }
     b.hp = b.maxHp * Math.max(0.1, u.hp / u.maxHp);
     state.buildings.push(b);
+    for (const o of state.units){ if (o.guardId === u.id) o.guardId = b.id; if (o.pendGuard === u.id) o.pendGuard = b.id; }     // escorts stay on it
     u.removed = true; u.selected = false;
     msgFor(p, DEPLOYS[u.type].done); if (u.owner === ME && u.type === 'mobile_refinery') voice('refinery_ready');
     if (u.owner === ME) renderHud();
@@ -5497,6 +5522,7 @@
       const nu = state.units[state.units.length - 1];
       nu.hp = nu.maxHp * Math.max(0.1, b.hp / b.maxHp); nu.angle = DEPLOYS[ut].angle; nu.undeployMs = MHQ_DEPLOY_MS;
       if (b.type === 'command_post' && b.base && b.base !== 'main') nu.carryBase = b.base;     // the truck keeps its base
+      for (const o of state.units){ if (o.guardId === b.id) o.guardId = nu.id; if (o.pendGuard === b.id) o.pendGuard = nu.id; }
       state.buildings = state.buildings.filter(x => x !== b);
       p.buildings = p.buildings.filter(x => x !== b);
       if (b.owner === ME) renderHud();
@@ -18023,8 +18049,8 @@
   function orderGuard(units, tg){
     if (MP.guest && MP.started){ mpCmd({ t: 'guard', ids: units.map(u => u.nid), tg: tg.nid }); spawnMarker('move', tg.x, tg.y, tg.id); showMsg('Protecting'); return; }
     for (const u of units){
-      if (!airAcceptsOrder(u)) continue;
-      u.guardId = tg.id; u.attackTargetId = null; u.moveTarget = null; u.explicitOrder = false; u.formSpeed = null; u.groundTarget = null; u.guardPt = null; u.holdPos = false; u.holdAt = null;
+      if (!airAcceptsOrder(u)){ if (u !== tg) u.pendGuard = tg.id; continue; }     // rearming: escort as soon as it is ready
+      u.pendGuard = null; u.guardId = tg.id; u.attackTargetId = null; u.moveTarget = null; u.explicitOrder = false; u.formSpeed = null; u.groundTarget = null; u.guardPt = null; u.holdPos = false; u.holdAt = null;
     }
     spawnMarker('move', tg.x, tg.y, tg.id);
     showMsg(units.every(u => u.engineer) ? 'Repairing' : units.length > 1 ? 'Escorting' : 'Protecting');
@@ -18146,7 +18172,8 @@
       const threat = enemyNear(g.x, g.y, 240, u.owner);
       if (threat){ u.attackTargetId = threat.id; u.moveTarget = null; return threat; }
       const gr = g.w ? Math.max(g.w, g.h) / 2 + 40 : 60;
-      if (Math.hypot(u.x - g.x, u.y - g.y) > gr + 60){
+      const going = !g.w && (g.moveTarget || Math.hypot(g.vx || 0, g.vy || 0) > 0.5);     // keep up with a unit on the move
+      if (Math.hypot(u.x - g.x, u.y - g.y) > gr + (going ? 10 : 60)){
         const a = Math.atan2(u.y - g.y, u.x - g.x);
         u.moveTarget = { x: g.x + Math.cos(a) * gr, y: g.y + Math.sin(a) * gr };
       }
@@ -20598,7 +20625,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 529 · 2 DEC';
+  const GAME_BUILD = 'BUILD 530 · 15 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20749,7 +20776,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 529 · 2 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 530 · 15 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
