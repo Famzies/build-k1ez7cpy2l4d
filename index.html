@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 530 · 15 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 531 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -2331,7 +2331,9 @@
     }
     state.restrictedZones = sides.map(P => ({ x: P.baseX, y: P.baseY, r: 800 * MAP_SCALE }));
     const mesas = (M.mesas || []).map(([x, y, w, h, ramps, elev, base]) => ({ x, y, w, h, elevation: elev || 55, rampLength: (elev || 55) - (base || 0) > 70 ? 170 : base ? 110 : 130, ramps, mesa: true, base: base || 0 }));
-    const exps = (M.water && M.water.kind === 'ocean') || M.noExp ? [] : expansionPlateaus(sides.map(P => P.plateau).concat(mesas));
+    const exps = M.exps ? M.exps.map(e => ({ x: e.x, y: e.y, w: 900 * MAP_SCALE, h: 720 * MAP_SCALE, elevation: 65, rampLength: 130, expansion: true,
+                   ramps: e.ramps && e.ramps.length ? e.ramps.slice() : [e.y < WORLD_H / 2 ? 's' : 'n', e.x <= WORLD_W / 2 ? 'e' : 'w'] }))
+      : (M.water && M.water.kind === 'ocean') || M.noExp ? [] : expansionPlateaus(sides.map(P => P.plateau).concat(mesas));
     for (const e of exps) state.restrictedZones.push({ x: e.x, y: e.y, r: 420 * MAP_SCALE });
     state.terrain = generateTerrain(state.restrictedZones, sides.map(P => P.plateau).concat(exps, mesas));
     if (!initGame.light){                 // loading a save: its own map replaces this one, skip the slow parts
@@ -3122,6 +3124,7 @@
     }
     if (state.terrain.water.kind === 'band') return bridgeWaypoint(u, finalX, finalY);
     if (state.terrain.water.kind === 'ocean') return oceanWaypoint(u, finalX, finalY);
+    if (state.terrain.water.kind === 'shapes') return { x: finalX, y: finalY };          // the nav grid routes round free-form water
     // Follow a ring around the lake, the shorter way round, until the straight line to the goal is clear.
     // (Heading for one fixed point beside the lake strands units there when the lake still blocks the route.)
     const w = state.terrain.water, pad = 70;
@@ -9148,7 +9151,7 @@
         drawBaseProp(d.obj);
       } else if (d.kind === 'wreck'){
         drawWreck(d.obj);
-      } else if (d.obj.sprite && KIT()){
+      } else if (d.obj.sprite && (d.obj.kit ? SPRITES[d.obj.kit] && SPRITES[d.obj.kit].ready : KIT())){
         drawProp(d.obj);
       } else if (d.kind === 'tree'){
         drawTree(d.obj);
@@ -11225,8 +11228,55 @@
     const lat = b.ax === 'y' ? x : y, al = b.ax === 'y' ? y : x;
     return Math.abs(lat - b.c) + (r || 0) * 0.6 < b.hw && al > b.a0 && al < b.a1;
   }
+  // free-form water from the map builder: the deepest of every lake / river / sea, cut by the fords
+  function shapesBox(w, pad){
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of w.shapes){ const b = shapeBB(q); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+    return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+  }
+  function shapeBB(q){
+    if (q.bb) return q.bb;
+    if (q.t === 'lake') return q.bb = [q.x - q.rx, q.y - q.ry, q.x + q.rx, q.y + q.ry];
+    if (q.t === 'river'){ const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]), h = q.w / 2;
+      return q.bb = [Math.min(...xs) - h, Math.min(...ys) - h, Math.max(...xs) + h, Math.max(...ys) + h]; }
+    return q.bb = [q.x0, q.y0, q.x1, q.y1];
+  }
+  function shapesDepth(w, x, y, amp){
+    let s = -1e6;
+    for (const q of w.shapes){
+      const bb = shapeBB(q);
+      if (x < bb[0] - 500 || y < bb[1] - 500 || x > bb[2] + 500 || y > bb[3] + 500){ if (s < -500) s = -500; continue; }
+      let d;
+      if (q.t === 'lake'){
+        const dx = (x - q.x) / q.rx, dy = (y - q.y) / q.ry, e = Math.hypot(dx, dy);
+        d = (1 - e) * (e > 1e-6 ? Math.hypot(x - q.x, y - q.y) / e : Math.min(q.rx, q.ry));
+      } else if (q.t === 'river'){
+        let m = Infinity; const Q = q.pts;
+        for (let i = 0; i < Q.length - 1; i++){
+          const ax = Q[i][0], ay = Q[i][1], vx = Q[i + 1][0] - ax, vy = Q[i + 1][1] - ay, l2 = vx * vx + vy * vy || 1;
+          const t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2)), dd = Math.hypot(x - ax - vx * t, y - ay - vy * t);
+          if (dd < m) m = dd;
+        }
+        d = q.w / 2 - m;
+      } else {
+        const qx = Math.max(q.x0 - x, x - q.x1), qy = Math.max(q.y0 - y, y - q.y1);
+        d = -(Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0));
+      }
+      if (d > s) s = d;
+    }
+    let taper = 1;
+    for (const f of w.fords || []){
+      const qx = Math.abs(x - f.x) - f.w / 2, qy = Math.abs(y - f.y) - f.h / 2;
+      const fd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0);
+      if (fd < s) s = fd;
+      taper = Math.min(taper, Math.max(0, Math.min(1, (fd - 20) / 160)));
+    }
+    if (amp && s > -amp - 300 && s < amp + 300) s += shoreNoise(x, y, w.seed) * amp * taper;
+    return s;
+  }
   function waterDepthOf(w, x, y){
     const amp = w.seed ? (w.amp || SHORE_AMP) : 0;
+    if (w.kind === 'shapes') return shapesDepth(w, x, y, amp);
     if (w.kind === 'ocean'){
       let s = Infinity;
       for (const L of w.lands){
@@ -11264,6 +11314,7 @@
       if (w.kind === 'ocean') for (const b of w.bridges) if (inBridge(b, x, y, r)) return false;
       return true;
     }
+    if (w.kind === 'shapes') return waterDepthOf(w, x, y) > -m;
     if (w.kind === 'band'){
       if (Math.abs(x - w.cx) >= w.hw + m) return false;
       for (const b of w.bridges) if (Math.abs(y - b.y) + (r || 0) * 0.6 < b.hw) return false;
@@ -14304,9 +14355,9 @@
 
   function seedWater(T){
     const w = T.water, ms = MAP().water;
-    if (!(w.kind === 'band' || w.kind === 'ocean' || ((w.kind === 'lake' || !w.kind) && !(ms && ms.tile)))) return;
+    if (!(w.kind === 'band' || w.kind === 'ocean' || w.kind === 'shapes' || ((w.kind === 'lake' || !w.kind) && !(ms && ms.tile)))) return;
     w.seed = 1 + Math.floor(Math.random() * 1e6);
-    w.amp = w.kind === 'band' ? SHORE_AMP : w.kind === 'ocean' ? ((ms && ms.amp) || 95) : Math.round(Math.min(w.rx, w.ry) * 0.3);       // lakes wander more
+    w.amp = w.kind === 'shapes' ? 45 : w.kind === 'band' ? SHORE_AMP : w.kind === 'ocean' ? ((ms && ms.amp) || 95) : Math.round(Math.min(w.rx, w.ry) * 0.3);       // lakes wander more
     // never flood a base platform or the ground at the foot of its ramps
     const pts = [];
     for (const p of T.plateaus || []){
@@ -14431,6 +14482,8 @@
       T.water = { kind: 'ocean', cx: WORLD_W/2, cy: WORLD_H/2, rx: 1, ry: 1, size: WORLD_W, lands: ws.lands.map(o => Object.assign({}, o)), bridges: ws.bridges.map(o => Object.assign({}, o)), shimmer: [], edgeNoise: [] };
     } else if (ws.kind === 'band'){
       T.water = { kind: 'band', cx: WORLD_W/2, cy: WORLD_H/2, hw: ws.hw, rx: 1, ry: 1, bridges: ws.bridges.map(b => Object.assign({}, b)), shimmer: [], edgeNoise: [] };
+    } else if (ws.kind === 'shapes'){
+      T.water = { kind: 'shapes', cx: WORLD_W/2, cy: WORLD_H/2, rx: 1, ry: 1, shapes: JSON.parse(JSON.stringify(ws.shapes)), fords: (ws.fords || []).map(o => Object.assign({}, o)), bridges: [], shimmer: [], edgeNoise: [] };
     } else if (ws.kind === 'none'){
       noWater(T);
     } else {
@@ -14502,7 +14555,7 @@
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const WA_K = 0.6;                // overlay canvas pixels per world unit
   function buildWaterMasks(w, x0, y0, x1, y1){
-    const KW = w.kind === 'ocean' ? 0.3 : WA_K;           // a whole ocean: a lighter wave overlay
+    const KW = w.kind === 'ocean' || (w.kind === 'shapes' && (x1 - x0) * (y1 - y0) > 9e6) ? 0.3 : WA_K;           // a whole ocean: a lighter wave overlay
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(WORLD_W, x1); y1 = Math.min(WORLD_H, y1);
     const W = Math.ceil((x1 - x0) * KW), H = Math.ceil((y1 - y0) * KW);
     const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
@@ -14563,7 +14616,8 @@
     if (w.kind === 'ocean'){ x0 = 0; x1 = w.size || WORLD_W; }
     else if (w.kind === 'band'){ x0 = w.cx - w.hw - reach; x1 = w.cx + w.hw + reach; }
     else { x0 = w.cx - w.rx - reach; x1 = w.cx + w.rx + reach; }
-    const y0 = w.kind === 'band' || w.kind === 'ocean' ? 0 : w.cy - w.ry - reach, y1 = w.kind === 'ocean' ? (w.size || WORLD_H) : w.kind === 'band' ? c.height / K : w.cy + w.ry + reach;
+    let y0 = w.kind === 'band' || w.kind === 'ocean' ? 0 : w.cy - w.ry - reach, y1 = w.kind === 'ocean' ? (w.size || WORLD_H) : w.kind === 'band' ? c.height / K : w.cy + w.ry + reach;
+    if (w.kind === 'shapes'){ const bb = shapesBox(w, reach); x0 = bb[0]; y0 = bb[1]; x1 = bb[2]; y1 = bb[3]; }
     const px0 = Math.max(0, Math.floor(x0 * K)), px1 = Math.min(c.width, Math.ceil(x1 * K));
     const py0 = Math.max(0, Math.floor(y0 * K)), py1 = Math.min(c.height, Math.ceil(y1 * K));
     const W = px1 - px0, H = py1 - py0;
@@ -14699,6 +14753,11 @@
     g.fillStyle = pat(m.ground.base); g.fillRect(0, 0, c.width, c.height);
     for (const [key, n, r0, r1] of (m.ground.patches || []))
       for (let i = 0; i < n * MAP_AREA; i++) softPatch(g, kitCanvas(kit, key), rnd(80, WORLD_W - 80) * K, rnd(80, WORLD_H - 80) * K, rnd(r0, r1) * K, ts(key));
+    for (const [sx, sy, sr, k0] of (m.ground.spots || [])){
+      const [kn, key] = k0.includes(':') ? k0.split(':') : [null, k0], kt = kn ? SPRITES[kn] : kit;
+      if (!kt || !kt.ready || !kt.meta.rect[key]) continue;
+      softPatch(g, kitCanvas(kt, key), sx * K, sy * K, sr * K, TILE_WORLD * K / kt.meta.rect[key][2]);
+    }
     // farm fields: a patchwork of wheat and ploughed rectangles with tracks between them
     if (m.ground.fields){
       const step = 300;
@@ -15578,6 +15637,13 @@
 
   // a black copy of the map's prop sheet, for shadows
   const PSH = { img: null, src: null };
+  const PSH_MORE = new Map();          // shadows for props borrowed from other kits
+  function otherShadowSheet(k){
+    let c = PSH_MORE.get(k.img); if (c) return c;
+    c = document.createElement('canvas'); c.width = k.img.naturalWidth || k.img.width; c.height = k.img.naturalHeight || k.img.height;
+    const g = c.getContext('2d'); g.drawImage(k.img, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+    PSH_MORE.set(k.img, c); return c;
+  }
   function propShadowSheet(kit){
     if (PSH.src === kit.img) return PSH.img;
     const c = document.createElement('canvas'); c.width = kit.img.naturalWidth || kit.img.width; c.height = kit.img.naturalHeight || kit.img.height;
@@ -15663,10 +15729,11 @@
     const sh = propShadowSheet(kit), V = civView();
     ctx.save(); ctx.globalAlpha = 0.4;
     for (const list of [t.trees, t.rocks, t.bushes]) for (const o of list || []){
-      if (!o.sprite || !kit.meta.rect[o.sprite] || !kit.meta.props[o.sprite] || !civVis(V, o.x, o.y, 140)) continue;
-      const [x, y, w, h] = kit.meta.rect[o.sprite], [ax, ay] = kit.meta.props[o.sprite], q = project(o.x, o.y);
+      const kk = o.kit ? SPRITES[o.kit] : kit;
+      if (!o.sprite || !kk || !kk.ready || !kk.meta.rect[o.sprite] || !kk.meta.props[o.sprite] || !civVis(V, o.x, o.y, 140)) continue;
+      const [x, y, w, h] = kk.meta.rect[o.sprite], [ax, ay] = kk.meta.props[o.sprite], q = project(o.x, o.y);
       ctx.save(); ctx.translate(q.x, q.y); ctx.transform(1, 0, -SUN.kx, -SUN.ky, 0, 0);
-      ctx.drawImage(sh, x, y, w, h, -ax / 2, -ay / 2, w / 2, h / 2);
+      ctx.drawImage(kk === kit ? sh : otherShadowSheet(kk), x, y, w, h, -ax / 2, -ay / 2, w / 2, h / 2);
       ctx.restore();
     }
     ctx.restore();
@@ -15751,7 +15818,8 @@
     ctx.restore();
   }
   function drawProp(o){
-    const kit = KIT();
+    const kit = o.kit ? SPRITES[o.kit] : KIT();
+    if (!kit || !kit.ready || !kit.meta.rect[o.sprite] || !kit.meta.props[o.sprite]) return;
     const [x, y, w, h] = kit.meta.rect[o.sprite];
     const [ax, ay] = kit.meta.props[o.sprite];
     const p = project(o.x, o.y);
@@ -19880,8 +19948,71 @@
     if (strip) for (const id of Object.keys(FACTIONS)){ const f = FACTIONS[id]; if (!f.logo) continue; const im = document.createElement('img'); im.src = f.logo; im.alt = f.name; im.title = f.name; strip.appendChild(im); }
   })();
   // ---- Skirmish v2: big battlefield shot, thumbnail grid, summary bar ----
-  const MAP_SHOT = (id) => 'assets/maps/' + id + '.webp', MAP_THUMB = (id) => 'assets/maps/thumb_' + id + '.webp';
+  const MAP_SHOT = (id) => (MAPS[id] && MAPS[id].shot) || 'assets/maps/' + id + '.webp', MAP_THUMB = (id) => (MAPS[id] && (MAPS[id].thumb || MAPS[id].shot)) || 'assets/maps/thumb_' + id + '.webp';
+  // ---- custom maps made in the WARCORE Map Builder (build 531) ----
+  const KIT_RAMP = { desert: 'tile1', forest: 'mud', snow: 'tracks', farm: 'track', swamp: 'mud', islands: 'volcanic', urban: 'pavement', metro: 'plaza', city: 'plaza' };
+  const KIT_GRADE = { desert: 'desert', forest: 'woods', snow: 'snow', farm: 'farm', swamp: 'swamp', islands: 'islands', urban: 'ruins', metro: 'metro', city: 'siege' };
+  function customBlock(L, o){
+    if (o.sheet === 'cityblocks'){ const B = SPRITES.cityblocks && SPRITES.cityblocks.meta.blocks[o.key]; if (B){ const b = addBlock(L, o.key, o.x, o.y, true); b.keep = true; } return; }
+    const S = SPRITES[o.sheet], m = S && S.meta.statics && S.meta.statics[o.key]; if (!m) return;
+    const w = o.flip ? m.h : m.w, h = o.flip ? m.w : m.h;
+    const b = { id: 'blk' + (blockSeq++), key: o.key, sheet: o.sheet, x: o.x, y: o.y, w, h, flip: !!o.flip, owner: 'neutral', dest: false, noHit: true, keep: true };
+    if (o.sheet === 'landmarks'){ b.landmark = true; b.ghost = true; }
+    else if ('solid' in m && !m.solid) b.ghost = true;
+    if (m.gar){ b.enter = true; b.maxHp = b.hp = 999999; }
+    else if (ENTERABLE_STATIC[o.key] && !('solid' in m)){ b.enter = true; b.maxHp = b.hp = o.key === 'petrol' ? 250 : 400; }
+    else if (o.key === 'oiltower'){ b.boom = true; b.maxHp = b.hp = 400; delete b.noHit; }
+    L.T.blocks.push(b);
+  }
+  function customMap(J){
+    const st = J.starts || [], kit = SPRITES[J.kit] && SPRITES[J.kit].meta ? J.kit : 'forest', km = SPRITES[kit].meta;
+    const base = J.ground && km.rect[J.ground] ? J.ground : (km.tiles && km.tiles[0]) || 'tile0';
+    const ramps = {};
+    st.forEach((q, i) => { if (q.ramps && q.ramps.length) ramps[SIDE_IDS[i]] = q.ramps.slice(); });
+    const v = J.v ? '?v=' + J.v : '';
+    return {
+      name: J.name || 'Custom map', players: Math.max(2, Math.min(6, J.players || st.length || 2)), size: Math.max(3600, Math.min(WORLD_MAX, J.size || 4800)),
+      blurb: J.blurb || 'A map made in the WARCORE Map Builder', kit, paint: true,
+      rampTile: J.rampTile && km.rect[J.rampTile] ? J.rampTile : km.rect[KIT_RAMP[kit]] ? KIT_RAMP[kit] : km.rect.tile1 ? 'tile1' : base,
+      custom: true, shot: J.shot ? J.shot + v : undefined, thumb: J.thumb ? J.thumb + v : undefined,
+      ground: { base, patches: [], spots: J.spots || [] },
+      water: J.water && J.water.length ? { kind: 'shapes', shapes: J.water, fords: J.fords || [] } : { kind: 'none' },
+      grade: GRADES[J.grade || KIT_GRADE[kit]] || GRADES.woods, weather: J.weather || undefined,
+      bases: st.map(q => [q.x, q.y]), ramps,
+      mesas: (J.hills || []).map(q => [q.x, q.y, q.w, q.h, q.ramps && q.ramps.length ? q.ramps : ['n', 's', 'e', 'w'], q.elev || 55]),
+      exps: J.expansions || [], noExp: true,
+      oil: (J.oil || []).map(q => [q.x, q.y, q.amount || 30000]), oilExact: true,
+      derricksBeside: true, derrickSpots: (J.derricks || []).map(q => [q.x, q.y]), noDerricks: !(J.derricks && J.derricks.length),
+      ownVillages: true,
+      layout(L){
+        const T = L.T;
+        for (const p of J.props || []){
+          const list = p.list === 'trees' || p.list === 'bushes' ? p.list : 'rocks', o = { x: p.x, y: p.y, r: p.r || 14, sprite: p.sprite, keep: true };
+          if (p.kit && p.kit !== kit) o.kit = p.kit;
+          T[list].push(o);
+        }
+        for (const b of J.blocks || []) customBlock(L, b);
+      }
+    };
+  }
+  (function loadCustom(){
+    const get = (u) => fetch(u, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    get('assets/custom/elements.json').then(E => {
+      if (E && E.atlas && E.meta && !SPRITES.custom){
+        SPRITES.custom = { src: 'assets/custom/' + E.atlas + '?v=' + (E.v || 0), meta: E.meta, tinted: {}, lazy: false, img: new Image() };
+        artLoad('custom');
+      }
+      return get('assets/maps/custom/index.json');
+    }).then(ix => {
+      if (!ix || !Array.isArray(ix.maps)) return;
+      return Promise.all(ix.maps.map(id => get('assets/maps/custom/' + id + '.json').then(J => {
+        if (!J) return;
+        try { MAPS['cm_' + id] = customMap(J); } catch (e){ try { ERRORS.push({ msg: 'custom map ' + id + ': ' + e.message, t: Date.now(), at: 0 }); } catch (e2){} }
+      })));
+    }).then(() => { try { if (document.getElementById('scrSetup').classList.contains('on') && buildMapPicker.cur) buildMapPicker(buildMapPicker.cur, buildMapPicker.onPick || (() => {})); } catch (e){} });
+  })();
   function buildMapPicker(current, onPick){
+    buildMapPicker.onPick = onPick;
     const box = document.getElementById('mapCarousel'); box.innerHTML = '';
     const ids = mapIdsBySize(); if (!ids.includes(current)) current = ids[0];
     const hero = document.getElementById('skHero'), img = document.getElementById('skHeroImg'), bg = document.getElementById('skBg');
@@ -20625,7 +20756,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 530 · 15 DEC';
+  const GAME_BUILD = 'BUILD 531 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20776,7 +20907,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 530 · 15 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 531 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
