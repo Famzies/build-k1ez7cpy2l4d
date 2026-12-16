@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 545 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 546 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -14832,6 +14832,20 @@
       for (let v = MAP_BORDER + 300; v < WORLD_W - 300; v += 600){ T.roads.xs.push(v); T.roads.ys.push(v); }
     }
     for (const [x0, y0, x1, y1, key0, rot] of (T.fields || [])){
+      if (key0 === 'barley'){
+        const X = x0 * K, Y = y0 * K, Wd = (x1 - x0) * K, Hd = (y1 - y0) * K, h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+        g.save(); g.beginPath(); g.rect(X, Y, Wd, Hd); g.clip();
+        g.fillStyle = '#c4b47a'; g.fillRect(X, Y, Wd, Hd);
+        const A0 = rot ? x0 : y0, A1 = rot ? x1 : y1, L0 = rot ? y0 : x0, L1 = rot ? y1 : x1;
+        const P2 = (a, l) => rot ? [a * K, l * K] : [l * K, a * K];
+        const line = (a0, l0, a1, l1, w, col) => { g.strokeStyle = col; g.lineWidth = w * K; g.beginPath(); const [ax, ay] = P2(a0, l0), [bx, by] = P2(a1, l1); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); };
+        for (let a = A0 + 6; a < A1 - 4; a += 14){
+          line(a + 3, L0, a + 3, L1, 6, 'rgba(120,100,50,0.45)');
+          for (let l = L0 + 3; l < L1 - 3; l += 5){ const q = h(a, l);
+            line(a, l, a + 4 + q * 3, l + 3 + q * 3, 1.6, q > 0.66 ? '#efe6b8' : q > 0.33 ? '#ddd09a' : '#b9ac6e'); }
+        }
+        g.restore(); continue;
+      }
       if (key0 === 'potato'){
         const fk = SPRITES.forest; if (!fk || !fk.ready || !fk.meta.rect.mud) continue;
         const X = x0 * K, Y = y0 * K, Wd = (x1 - x0) * K, Hd = (y1 - y0) * K, h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -21033,7 +21047,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 545 · 16 DEC';
+  const GAME_BUILD = 'BUILD 546 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21184,7 +21198,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 545 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 546 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
