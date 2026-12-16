@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 537 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 538 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -14832,6 +14832,26 @@
       for (let v = MAP_BORDER + 300; v < WORLD_W - 300; v += 600){ T.roads.xs.push(v); T.roads.ys.push(v); }
     }
     for (const [x0, y0, x1, y1, key0, rot] of (T.fields || [])){
+      if (key0 === 'vine' || key0 === 'vine:red'){
+        const fk = SPRITES.forest; if (!fk || !fk.ready || !fk.meta.rect.mud) continue;
+        const X = x0 * K, Y = y0 * K, Wd = (x1 - x0) * K, Hd = (y1 - y0) * K, h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+        g.save(); g.beginPath(); g.rect(X, Y, Wd, Hd); g.clip();
+        const p = g.createPattern(kitCanvas(fk, 'mud'), 'repeat'), sc = TILE_WORLD * K / fk.meta.rect.mud[2] * 0.6;
+        p.setTransform(new DOMMatrix([sc, 0, 0, sc, 0, 0])); g.fillStyle = p; g.fillRect(X, Y, Wd, Hd);
+        g.fillStyle = 'rgba(150,120,70,0.25)'; g.fillRect(X, Y, Wd, Hd);
+        const A0 = rot ? x0 : y0, A1 = rot ? x1 : y1, L0 = rot ? y0 : x0, L1 = rot ? y1 : x1, red = key0 === 'vine:red';
+        const seg = (a, l0, l1, off, w, col) => { g.strokeStyle = col; g.lineWidth = w * K; g.beginPath(); if (rot){ g.moveTo((a + off) * K, (l0 + off) * K); g.lineTo((a + off) * K, (l1 + off) * K); } else { g.moveTo((l0 + off) * K, (a + off) * K); g.lineTo((l1 + off) * K, (a + off) * K); } g.stroke(); };
+        const dot = (a, l, r, col) => { g.fillStyle = col; g.beginPath(); rot ? g.arc(a * K, l * K, r * K, 0, 6.283) : g.arc(l * K, a * K, r * K, 0, 6.283); g.fill(); };
+        for (let a = A0 + 16; a < A1 - 8; a += 38){
+          seg(a, L0 + 14, L1 - 14, 7, 19, 'rgba(36,24,10,0.45)');
+          seg(a, L0 + 14, L1 - 14, 0, 17, red ? '#4f5e22' : '#3d6a20');
+          for (let l = L0 + 18; l < L1 - 16; l += 10){ const q = h(a, l);
+            dot(a + (q - 0.5) * 6, l, 6.5 + q * 3.5, q > 0.5 ? (red ? '#7f8c34' : '#6fa23a') : (red ? '#64702a' : '#548a2c')); if (q > 0.3 && q < 0.6) dot(a - 3, l - 2, 3, red ? '#a0aa4a' : '#94c450');
+            if (q > 0.84) dot(a + 4, l + 3, 3.6, red ? '#5e1f48' : '#c8d064'); }
+          for (let l = L0 + 14; l <= L1 - 14; l += 120) dot(a, l, 2.2, '#d8cbb0');
+        }
+        g.restore(); continue;
+      }
       if (key0 === 'rice' || key0 === 'rice:ripe'){
         const sw = SPRITES.swamp; if (!sw || !sw.ready || !sw.meta.rect.shallow) continue;
         const X = x0 * K, Y = y0 * K, Wd = (x1 - x0) * K, Hd = (y1 - y0) * K, b = 13 * K;
@@ -20869,7 +20889,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 537 · 16 DEC';
+  const GAME_BUILD = 'BUILD 538 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21020,7 +21040,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 537 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 538 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
