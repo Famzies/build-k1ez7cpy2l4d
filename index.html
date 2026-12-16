@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 535 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 536 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -14831,10 +14831,11 @@
       T.roads = T.roads || { xs: [], ys: [], w: 40, tile: 'track', cross: 'cross', visualOnly: true };
       for (let v = MAP_BORDER + 300; v < WORLD_W - 300; v += 600){ T.roads.xs.push(v); T.roads.ys.push(v); }
     }
-    for (const [x0, y0, x1, y1, key, rot] of (T.fields || [])){
-      if (!kit.meta.rect[key]) continue;
+    for (const [x0, y0, x1, y1, key0, rot] of (T.fields || [])){
+      const [kn, key] = String(key0).includes(':') ? String(key0).split(':') : [null, key0], kt = kn ? SPRITES[kn] : kit;
+      if (!kt || !kt.meta || !kt.meta.rect[key] || (kn && !kt.ready)) continue;
       g.save(); g.beginPath(); g.rect(x0 * K, y0 * K, (x1 - x0) * K, (y1 - y0) * K); g.clip();
-      const p = g.createPattern(kitCanvas(kit, key), 'repeat'), sc = ts(key) * 0.55;
+      const p = g.createPattern(kitCanvas(kt, key), 'repeat'), sc = TILE_WORLD * K / kt.meta.rect[key][2] * 0.55;
       p.setTransform(rot ? new DOMMatrix([0, sc, -sc, 0, 0, 0]) : new DOMMatrix([sc, 0, 0, sc, 0, 0]));
       g.fillStyle = p; g.fillRect(x0 * K, y0 * K, (x1 - x0) * K, (y1 - y0) * K); g.restore();
     }
@@ -20075,6 +20076,7 @@
           T[list].push(o);
         }
         for (const b of J.blocks || []) customBlock(L, b);
+        for (const f of J.fields || []) if (Array.isArray(f) && f.length >= 5 && f.slice(0, 4).every(Number.isFinite)) T.fields.push([f[0], f[1], f[2], f[3], String(f[4]), !!f[5]]);
         T.tunnels = (J.tunnels || []).filter(t => t.a && t.b).map(t => { const a = { x: t.a[0], y: t.a[1] }, b = { x: t.b[0], y: t.b[1] }; return { a, b, len: Math.hypot(b.x - a.x, b.y - a.y) }; });
         for (const t of T.tunnels) for (const q of [t.a, t.b]) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => Math.hypot(o.x - q.x, o.y - q.y) > 150 + (o.r || Math.max(o.w || 0, o.h || 0) / 2));
         for (const br of J.bridges || []) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => !inBridge(br, o.x, o.y, -2 * ((o.r || Math.max(o.w || 0, o.h || 0) / 2) + 20)));
@@ -20850,7 +20852,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 535 · 16 DEC';
+  const GAME_BUILD = 'BUILD 536 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21001,7 +21003,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 535 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 536 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
