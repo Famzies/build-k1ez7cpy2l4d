@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 532 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 533 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -2636,9 +2636,9 @@
     const t = state.terrain; if (!t) return;
     const oil = t.oilFields || [], ramps = [];
     for (const pl of t.plateaus || []) for (const r of plateauRamps(pl)) ramps.push(r.exit);
-    const W = t.water, bridges = W && (W.kind === 'ocean' || W.kind === 'band') ? W.bridges : [];
+    const W = t.water, bridges = W && (W.kind === 'ocean' || W.kind === 'band' || W.kind === 'shapes') ? W.bridges || [] : [];
     const near = (o, R) => oil.some(f => Math.hypot(o.x - f.x, o.y - f.y) < OIL_SPOT / 2 + R) || ramps.some(e => Math.hypot(o.x - e.x, o.y - e.y) < 280 + R * 0.3);
-    const onBridge = (o, R) => bridges.some(b => W.kind === 'ocean' ? inBridge(b, o.x, o.y, -2 * R - 60) : Math.abs(o.y - b.y) < b.hw + R + 60 && Math.abs(o.x - W.cx) < W.hw + 140);
+    const onBridge = (o, R) => bridges.some(b => W.kind !== 'band' ? inBridge(b, o.x, o.y, -2 * R - 60) : Math.abs(o.y - b.y) < b.hw + R + 60 && Math.abs(o.x - W.cx) < W.hw + 140);
     const rad = (o, kind) => kind === 'trees' ? o.r * 0.5 : o.r;
     for (const k of ['trees', 'rocks', 'bushes']) if (Array.isArray(t[k])) t[k] = t[k].filter(o => o.keep || (!near(o, 170 + (o.r || 12)) && !onBridge(o, o.r || 12)));
     if (t.blocks) t.blocks = t.blocks.filter(b => b.proc || b.landmark || b.keep || !(oil.some(f => Math.abs(b.x - f.x) < b.w / 2 + OIL_SPOT / 2 + 150 && Math.abs(b.y - f.y) < b.h / 2 + OIL_SPOT / 2 + 150) || onBridge(b, Math.max(b.w, b.h) / 2)));
@@ -11271,6 +11271,10 @@
       if (fd < s) s = fd;
       taper = Math.min(taper, Math.max(0, Math.min(1, (fd - 20) / 160)));
     }
+    for (const b of w.bridges || []){
+      const lat = b.ax === 'y' ? x : y, al = b.ax === 'y' ? y : x;
+      taper = Math.min(taper, Math.min(1, Math.max(Math.abs(lat - b.c) - b.hw - 30, b.a0 - al, al - b.a1, 0) / 160));
+    }
     if (amp && s > -amp - 300 && s < amp + 300) s += shoreNoise(x, y, w.seed) * amp * taper;
     return s;
   }
@@ -11311,10 +11315,10 @@
     if (w.seed){
       if (waterDepthOf(w, x, y) <= -m) return false;
       if (w.kind === 'band') for (const b of w.bridges) if (Math.abs(y - b.y) + (r || 0) * 0.6 < b.hw) return false;
-      if (w.kind === 'ocean') for (const b of w.bridges) if (inBridge(b, x, y, r)) return false;
+      if (w.kind === 'ocean' || w.kind === 'shapes') for (const b of w.bridges || []) if (inBridge(b, x, y, r)) return false;
       return true;
     }
-    if (w.kind === 'shapes') return waterDepthOf(w, x, y) > -m;
+    if (w.kind === 'shapes') return waterDepthOf(w, x, y) > -m && !(w.bridges || []).some(b => inBridge(b, x, y, r));
     if (w.kind === 'band'){
       if (Math.abs(x - w.cx) >= w.hw + m) return false;
       for (const b of w.bridges) if (Math.abs(y - b.y) + (r || 0) * 0.6 < b.hw) return false;
@@ -14490,7 +14494,7 @@
     } else if (ws.kind === 'band'){
       T.water = { kind: 'band', cx: WORLD_W/2, cy: WORLD_H/2, hw: ws.hw, rx: 1, ry: 1, bridges: ws.bridges.map(b => Object.assign({}, b)), shimmer: [], edgeNoise: [] };
     } else if (ws.kind === 'shapes'){
-      T.water = { kind: 'shapes', cx: WORLD_W/2, cy: WORLD_H/2, rx: 1, ry: 1, shapes: JSON.parse(JSON.stringify(ws.shapes)), fords: (ws.fords || []).map(o => Object.assign({}, o)), bridges: [], shimmer: [], edgeNoise: [] };
+      T.water = { kind: 'shapes', cx: WORLD_W/2, cy: WORLD_H/2, rx: 1, ry: 1, shapes: JSON.parse(JSON.stringify(ws.shapes)), fords: (ws.fords || []).map(o => Object.assign({}, o)), bridges: (ws.bridges || []).map(o => Object.assign({}, o)), shimmer: [], edgeNoise: [] };
     } else if (ws.kind === 'none'){
       noWater(T);
     } else {
@@ -14992,6 +14996,7 @@
   function drawBridges(){
     const W = state.terrain.water;
     if (W.kind === 'ocean') return MAP().bridgeArt ? undefined : drawOceanBridges();
+    if (W.kind === 'shapes') return W.bridges && W.bridges.length ? drawOceanBridges() : undefined;
     if (W.kind !== 'band') return;
     const kit = KIT(), T = state.terrain;
     if (!T._bridgesClear){
@@ -19983,7 +19988,7 @@
       rampTile: J.rampTile && km.rect[J.rampTile] ? J.rampTile : km.rect[KIT_RAMP[kit]] ? KIT_RAMP[kit] : km.rect.tile1 ? 'tile1' : base,
       custom: true, shot: J.shot ? J.shot + v : undefined, thumb: J.thumb ? J.thumb + v : undefined,
       ground: { base, patches: [], spots: J.spots || [] },
-      water: J.water && J.water.length ? { kind: 'shapes', shapes: J.water, fords: J.fords || [] } : { kind: 'none' },
+      water: J.water && J.water.length ? { kind: 'shapes', shapes: J.water, fords: J.fords || [], bridges: J.bridges || [] } : { kind: 'none' },
       grade: GRADES[J.grade || KIT_GRADE[kit]] || GRADES.woods, weather: J.weather || undefined,
       bases: st.map(q => [q.x, q.y]), ramps,
       mesas: (J.hills || []).map(q => [q.x, q.y, q.w, q.h, q.ramps && q.ramps.length ? q.ramps : ['n', 's', 'e', 'w'], q.elev || 55]),
@@ -19999,6 +20004,7 @@
           T[list].push(o);
         }
         for (const b of J.blocks || []) customBlock(L, b);
+        for (const br of J.bridges || []) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => !inBridge(br, o.x, o.y, -2 * ((o.r || Math.max(o.w || 0, o.h || 0) / 2) + 20)));
         const dirt = km.rect[KIT_RAMP[kit]] ? KIT_RAMP[kit] : base;
         for (const r of J.roads || []){
           if (!r.pts || r.pts.length < 2) continue;
@@ -20771,7 +20777,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 532 · 16 DEC';
+  const GAME_BUILD = 'BUILD 533 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20922,7 +20928,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 532 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 533 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
