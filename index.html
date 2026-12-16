@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 546 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 547 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -2173,6 +2173,42 @@
 
   // clear the map props (bushes, rocks, trees) off a building's site
   function siteHit(o, x, y, w, h){ return Math.abs(o.x - x) < w * 0.64 + 8 && Math.abs(o.y - y) < h * 0.64 + 8; }
+  const CROPS2 = {
+  canola:    { wash: 'rgba(120,150,40,0.45)', gap: 16, row: [12, '#b8b02a'], far: '#d8c430', items: [{ step: 6, r: [3, 2], cols: ['#f2da34', '#e8c92a', '#f7e65a'], off: 6 }] },
+  tulip:     { gap: 22, row: [16, '#3f6a26'], bandN: 4, bands: ['#d8322e', '#f2cf2e', '#e86aa0', '#f4f0e8', '#e2662a', '#9a4ad0'], items: [{ step: 6, r: [3.4, 1.4], band: 1, off: 8 }] },
+  pumpkin:   { wash: 'rgba(90,70,40,0.2)', gap: 40, row: [26, '#3f7a2a'], far: '#6a7a2a', items: [{ step: 9, r: [7, 3], cols: ['#4f8a32', '#5e9a3a', '#3f7428'], off: 16 }, { step: 23, r: [6, 2.5], cols: ['#e07a1e', '#ef8f26', '#d06a16'], off: 18, p: 0.7, seed: 7 }] },
+  melon:     { wash: 'rgba(90,70,40,0.2)', gap: 40, row: [26, '#3f7a2a'], far: '#5a8a30', items: [{ step: 9, r: [7, 3], cols: ['#4f8a32', '#5e9a3a', '#3f7428'], off: 16 }, { step: 21, r: [6.5, 2], cols: ['#8fbf5a', '#6fa848', '#a6cc70'], off: 18, p: 0.65, seed: 9 }] },
+  cabbage:   { gap: 26, far: '#8cbf6a', items: [{ step: 22, r: [8, 2], cols: ['#8cbf6a', '#9ccc78', '#7fb460'], off: 3 }, { step: 22, r: [3.5, 1], cols: ['#c8e6aa'], off: 3 }] },
+  carrot:    { gap: 18, row: [9, '#4f8a2a'], far: '#5a8a30', items: [{ step: 5, r: [3, 1.5], cols: ['#6aa83a', '#5a9830', '#7cbc48'], off: 6 }] },
+  strawberry:{ wash: 'rgba(200,170,90,0.5)', gap: 30, row: [18, '#356a26'], far: '#4a7a30', items: [{ step: 7, r: [5, 2], cols: ['#2f6a24', '#3f7a2c'], off: 8 }, { step: 11, r: [2.4, 0.8], cols: ['#d8262a', '#c01e22'], off: 12, p: 0.6, seed: 3 }] },
+  soy:       { gap: 26, row: [20, '#5a8e30'], far: '#6a9a38', items: [{ step: 6, r: [5, 2.5], cols: ['#6aa23a', '#5c9632', '#78b046'], off: 8 }] },
+  coffee:    { gap: 42, row: [30, '#1f4a1a'], far: '#2c5a22', items: [{ step: 8, r: [7, 4], cols: ['#2a5e22', '#336a28', '#24521e'], off: 10 }, { step: 9, r: [2, 0.6], cols: ['#c42a1e', '#a8241a'], off: 18, p: 0.45, seed: 5 }] },
+  pineapple: { wash: 'rgba(160,70,34,0.3)', gap: 28, far: '#5e8a46', items: [{ star: 1, sw: 4, step: 22, r: [12, 3], cols: ['#4e8a3a', '#5f9a46', '#3f7430'], off: 3 }] },
+  hops:      { gap: 44, row: [26, '#2e5e1e'], far: '#3a6a24', items: [{ step: 7, r: [6, 3], cols: ['#3c7a26', '#4a8a2e', '#5c9a36'], off: 12 }, { step: 7, r: [2.6, 1], cols: ['#b8d878'], off: 14, p: 0.35, seed: 2 }, { post: 1, step: 110, r: [4, 0], cols: ['#6b4a2a'], off: 0 }] },
+  chili:     { gap: 26, row: [16, '#3a6e24'], far: '#4a6e2a', items: [{ step: 7, r: [5, 2], cols: ['#3f7a2a', '#4a8a30'], off: 8 }, { step: 8, r: [2.2, 0.8], cols: ['#d8241e', '#e8461e'], off: 12, p: 0.5, seed: 4 }] }
+};
+  function paintCrop2(g, K, x0, y0, x1, y1, rot, sp, mud, mudW, fine){
+    const X = x0 * K, Y = y0 * K, Wd = (x1 - x0) * K, Hd = (y1 - y0) * K, h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    g.save(); g.beginPath(); g.rect(X, Y, Wd, Hd); g.clip();
+    if (mud){ const p = g.createPattern(mud, 'repeat'), sc = TILE_WORLD * K / mudW * 0.6; p.setTransform(new DOMMatrix([sc, 0, 0, sc, 0, 0])); g.fillStyle = p; } else g.fillStyle = '#76553a';
+    g.fillRect(X, Y, Wd, Hd); if (sp.wash){ g.fillStyle = sp.wash; g.fillRect(X, Y, Wd, Hd); }
+    const A0 = rot ? x0 : y0, A1 = rot ? x1 : y1, L0 = rot ? y0 : x0, L1 = rot ? y1 : x1, P2 = (a, l) => rot ? [a * K, l * K] : [l * K, a * K];
+    const line = (a0, l0, a1, l1, w, col) => { g.strokeStyle = col; g.lineWidth = w * K; g.beginPath(); const [ax, ay] = P2(a0, l0), [bx, by] = P2(a1, l1); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); };
+    const dot = (a, l, r, col) => { const [cx, cy] = P2(a, l); g.fillStyle = col; g.beginPath(); g.arc(cx, cy, r * K, 0, Math.PI * 2); g.fill(); };
+    let i = 0;
+    for (let a = A0 + sp.gap / 2; a < A1 - sp.gap / 3; a += sp.gap, i++){
+      const band = sp.bands ? sp.bands[Math.floor(i / sp.bandN) % sp.bands.length] : null;
+      if (!fine){ line(a, L0 + 8, a, L1 - 8, sp.row ? sp.row[0] : 12, band || sp.far); continue; }
+      if (sp.row){ line(a + 6, L0 + 12, a + 6, L1 - 6, sp.row[0] + 3, 'rgba(30,22,8,0.42)'); line(a, L0 + 8, a, L1 - 8, sp.row[0], sp.row[1]); }
+      for (const it of sp.items){ const sd = it.seed || 0;
+        for (let l = L0 + it.step; l < L1 - it.step; l += it.step){ const q = h(a + sd, l), q2 = h(l, a + sd); if (it.p && q2 >= it.p) continue;
+          const da = (q - 0.5) * it.off, r = it.r[0] + q * it.r[1], col = it.band ? band : it.cols[Math.floor(q2 * it.cols.length) % it.cols.length];
+          if (it.post){ const [cx, cy] = P2(a, l); g.fillStyle = col; g.fillRect(cx - r * K, cy - r * K, r * 2 * K, r * 2 * K); continue; }
+          if (it.star){ g.lineCap = 'round'; for (let k = 0; k < 7; k++){ const an = k / 7 * Math.PI * 2 + q; line(a + da, l, a + da + Math.cos(an) * r, l + Math.sin(an) * r, it.sw || 2.2, col); } g.lineCap = 'butt'; dot(a + da, l, 4, '#2f5a26'); continue; }
+          dot(a + da, l, r, col); } }
+    }
+    g.restore();
+  }
   function clearSite(x, y, w, h){
     const t = typeof state !== 'undefined' && state && state.terrain; if (!t) return;
     for (const k of ['trees', 'rocks', 'bushes']) if (Array.isArray(t[k])) t[k] = t[k].filter(o => !siteHit(o, x, y, w, h));
@@ -14832,6 +14868,10 @@
       for (let v = MAP_BORDER + 300; v < WORLD_W - 300; v += 600){ T.roads.xs.push(v); T.roads.ys.push(v); }
     }
     for (const [x0, y0, x1, y1, key0, rot] of (T.fields || [])){
+      if (CROPS2[key0]){
+        const fk = SPRITES.forest; if (!fk || !fk.ready || !fk.meta.rect.mud) continue;
+        paintCrop2(g, K, x0, y0, x1, y1, rot, CROPS2[key0], kitCanvas(fk, 'mud'), fk.meta.rect.mud[2], true); continue;
+      }
       if (key0 === 'barley'){
         const X = x0 * K, Y = y0 * K, Wd = (x1 - x0) * K, Hd = (y1 - y0) * K, h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
         g.save(); g.beginPath(); g.rect(X, Y, Wd, Hd); g.clip();
@@ -21047,7 +21087,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 546 · 16 DEC';
+  const GAME_BUILD = 'BUILD 547 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21198,7 +21238,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 546 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 547 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
