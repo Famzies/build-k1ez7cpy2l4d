@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 536 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 537 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -14832,6 +14832,23 @@
       for (let v = MAP_BORDER + 300; v < WORLD_W - 300; v += 600){ T.roads.xs.push(v); T.roads.ys.push(v); }
     }
     for (const [x0, y0, x1, y1, key0, rot] of (T.fields || [])){
+      if (key0 === 'rice' || key0 === 'rice:ripe'){
+        const sw = SPRITES.swamp; if (!sw || !sw.ready || !sw.meta.rect.shallow) continue;
+        const X = x0 * K, Y = y0 * K, Wd = (x1 - x0) * K, Hd = (y1 - y0) * K, b = 13 * K;
+        g.save(); g.beginPath(); g.rect(X, Y, Wd, Hd); g.clip();
+        const p = g.createPattern(kitCanvas(sw, 'shallow'), 'repeat'), sc = TILE_WORLD * K / sw.meta.rect.shallow[2] * 0.7;
+        p.setTransform(new DOMMatrix([sc, 0, 0, sc, 0, 0])); g.fillStyle = p; g.fillRect(X, Y, Wd, Hd);
+        g.fillStyle = key0 === 'rice' ? 'rgba(96,176,48,0.42)' : 'rgba(214,176,58,0.5)'; g.fillRect(X, Y, Wd, Hd);
+        // planted rows
+        g.strokeStyle = key0 === 'rice' ? 'rgba(52,118,30,0.6)' : 'rgba(156,118,30,0.6)'; g.lineWidth = Math.max(1, 4 * K); g.beginPath();
+        if (rot) for (let a = x0 + 14; a < x1; a += 22){ g.moveTo(a * K, Y); g.lineTo(a * K, Y + Hd); }
+        else for (let a = y0 + 14; a < y1; a += 22){ g.moveTo(X, a * K); g.lineTo(X + Wd, a * K); }
+        g.stroke();
+        // the earth bank round the paddy, lit on its top edge
+        g.strokeStyle = '#86683f'; g.lineWidth = b * 2; g.strokeRect(X, Y, Wd, Hd);
+        g.strokeStyle = 'rgba(196,170,118,0.9)'; g.lineWidth = Math.max(1, 3 * K); g.strokeRect(X + b * 0.7, Y + b * 0.7, Wd - b * 1.4, Hd - b * 1.4);
+        g.restore(); continue;
+      }
       const [kn, key] = String(key0).includes(':') ? String(key0).split(':') : [null, key0], kt = kn ? SPRITES[kn] : kit;
       if (!kt || !kt.meta || !kt.meta.rect[key] || (kn && !kt.ready)) continue;
       g.save(); g.beginPath(); g.rect(x0 * K, y0 * K, (x1 - x0) * K, (y1 - y0) * K); g.clip();
@@ -20852,7 +20869,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 536 · 16 DEC';
+  const GAME_BUILD = 'BUILD 537 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21003,7 +21020,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 536 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 537 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
