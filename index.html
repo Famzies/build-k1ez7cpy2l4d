@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 534 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 535 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -20062,7 +20062,7 @@
       water: J.water && J.water.length ? { kind: 'shapes', shapes: J.water, fords: J.fords || [], bridges: J.bridges || [] } : { kind: 'none' },
       grade: GRADES[J.grade || KIT_GRADE[kit]] || GRADES.woods, weather: J.weather || undefined,
       bases: st.map(q => [q.x, q.y]), ramps,
-      mesas: (J.hills || []).map(q => [q.x, q.y, q.w, q.h, q.ramps && q.ramps.length ? q.ramps : ['n', 's', 'e', 'w'], q.elev || 55]),
+      mesas: (J.hills || []).map(q => [q.x, q.y, q.w, q.h, q.sheer ? [] : q.ramps && q.ramps.length ? q.ramps : ['n', 's', 'e', 'w'], q.elev || 55, q.base || 0]),
       exps: J.expansions || [], noExp: true,
       oil: (J.oil || []).map(q => [q.x, q.y, q.amount || 30000]), oilExact: true,
       derricksBeside: true, derrickSpots: (J.derricks || []).map(q => [q.x, q.y]), noDerricks: !(J.derricks && J.derricks.length),
@@ -20850,7 +20850,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 534 · 16 DEC';
+  const GAME_BUILD = 'BUILD 535 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21001,7 +21001,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 534 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 535 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
