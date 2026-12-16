@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 533 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 534 · 16 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -3038,8 +3038,50 @@
     }
   }
 
-  // the next point a ground unit should walk toward on its way to (fx, fy)
+  // ---- tunnels (map builder): take one when it is clearly the shorter way ----
+  function tunnelChoice(u, fx, fy){
+    const TN = state.terrain.tunnels, straight = Math.hypot(fx - u.x, fy - u.y);
+    let best = null, bc = Infinity;
+    for (const t of TN) for (const [A, B] of [[t.a, t.b], [t.b, t.a]]){
+      const c = Math.hypot(A.x - u.x, A.y - u.y) + t.len + Math.hypot(fx - B.x, fy - B.y);
+      if (c < bc){ bc = c; best = { from: A, to: B, len: t.len }; }
+    }
+    if (!best || bc >= straight * 1.6 + 400 && !segmentHitsWater(u.x, u.y, fx, fy)) return null;      // nowhere near worth it
+    const plan = navPlan(u, fx, fy, navClass(u), false);
+    if (plan === undefined) return undefined;                                                       // out of planning time: ask again
+    let direct = Infinity;
+    if (plan){ direct = 0; let px = u.x, py = u.y; for (const q of plan.pts){ direct += Math.hypot(q.x - px, q.y - py); px = q.x; py = q.y; }
+      if (Math.hypot(px - fx, py - fy) > 120) direct = Infinity; }                                   // can't get there over ground
+    return bc < direct * 0.8 - 150 ? best : null;
+  }
+  function tunnelEnter(u, T){
+    const ms = T.len / Math.max(20, u.speed || 60) * 1000;
+    (state.tunTransit = state.tunTransit || []).push({ u, to: T.to, at: (state.elapsed || 0) + ms });
+    u.boarded = true; u.selected = false; u.nav = null; u.tunKey = null; u.tunUse = null; u.inTunnel = true;
+  }
+  function tunnelTick(){
+    const L = state.tunTransit; if (!L || !L.length) return;
+    for (let i = L.length - 1; i >= 0; i--){
+      const e = L[i]; if ((state.elapsed || 0) < e.at) continue;
+      L.splice(i, 1);
+      const u = e.u; if (u.hp <= 0) continue;
+      const sp = nearestFreeSpot(e.to.x, e.to.y, u.radius);
+      u.x = sp.x; u.y = sp.y; u.px = null; u.boarded = false; u.inTunnel = false; u.nav = null; u.tunKey = null; u.tunUse = null;
+      state.units.push(u);
+    }
+  }
   function navWaypoint(u, fx, fy, dt, isMove){
+    const TN = state.terrain && state.terrain.tunnels;
+    if (!TN || !TN.length || u.flying) return navWaypoint0(u, fx, fy, dt, isMove);
+    const key = Math.round(fx / 25) + ',' + Math.round(fy / 25);
+    if (u.tunKey !== key){ const c = tunnelChoice(u, fx, fy); if (c !== undefined){ u.tunKey = key; u.tunUse = c; } }
+    const T = u.tunUse;
+    if (!T) return navWaypoint0(u, fx, fy, dt, isMove);
+    if (Math.hypot(u.x - T.from.x, u.y - T.from.y) < 34 + u.radius){ tunnelEnter(u, T); return { x: u.x, y: u.y }; }
+    return navWaypoint0(u, T.from.x, T.from.y, dt, false);
+  }
+  // the next point a ground unit should walk toward on its way to (fx, fy)
+  function navWaypoint0(u, fx, fy, dt, isMove){
     if (u.flying || !state.terrain || !NAV.grid.length) return { x: fx, y: fy };
     const c = navClass(u);
     let P = u.nav;
@@ -4480,6 +4522,7 @@
     updateTracks(dt);
 
     fuelBlasts();
+    tunnelTick();
     if (state.units.some(u => u.boarded || u.removed)) state.units = state.units.filter(u => !u.boarded && !u.removed);
     updateCommandPosts(dt);
     updateFieldHospitals(dt);
@@ -14941,6 +14984,7 @@
     ctx.restore();
     drawWaterAnim();
     drawBridges();
+    drawTunnels();
     return true;
   }
   // bridges and fords: the painted piece is stretched from bank to bank
@@ -14991,6 +15035,33 @@
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(arm.x, arm.y + 2, 16, 0, Math.PI * 2); ctx.fill();
         }
       }
+    }
+  }
+  function drawTunnels(){
+    const TN = state.terrain && state.terrain.tunnels; if (!TN || !TN.length) return;
+    const V = civView();
+    for (const t of TN) for (const [A, B] of [[t.a, t.b], [t.b, t.a]]){
+      if (!civVis(V, A.x, A.y, 200)) continue;
+      const dx = (B.x - A.x) / (t.len || 1), dy = (B.y - A.y) / (t.len || 1), nx = -dy, ny = dx;        // into the tunnel, and across it
+      const P = (al, lat, z) => { const q = project(A.x + dx * al + nx * lat, A.y + dy * al + ny * lat); return { x: q.x, y: q.y - (z || 0) }; };
+      const poly = (pts, fill) => { ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+      const HW = 78, H = 62;
+      // the earth bank the tunnel runs into
+      // a rounded grassy mound over the mouth: a soft shadow ring, then the hump, lit from the top left
+      const mound = (k, zk) => { const pts = []; for (let j = 0; j <= 28; j++){ const a = Math.PI * 2 * j / 28, al = 70 + Math.cos(a) * 130 * k, lat = Math.sin(a) * (HW + 80) * k;
+        pts.push(P(al, lat, Math.max(0, (H + 14) * zk * (1 - ((al - 70) / 130) ** 2 * 0.7 - (lat / (HW + 80)) ** 2 * 0.3)))); } return pts; };
+      poly(mound(1.12, 0), 'rgba(0,0,0,0.18)');
+      const c = P(40, -30, H); const g = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, 150 * camera.scale * 1.6);
+      g.addColorStop(0, '#7f9150'); g.addColorStop(0.6, '#5d6e3a'); g.addColorStop(1, '#3f4a28');
+      poly(mound(1, 1), g);
+      // the ramp down and the dark mouth
+      poly([P(-90, -HW + 10, 0), P(-90, HW - 10, 0), P(0, HW - 10, 0), P(0, -HW + 10, 0)], '#45484d');
+      const N = 12, arch = []; for (let k = 0; k <= N; k++){ const a = Math.PI * k / N; arch.push(P(0, Math.cos(a) * (HW - 14), 4 + Math.sin(a) * (H - 16))); }
+      poly([P(0, -HW - 22, 0), P(0, HW + 22, 0), P(0, HW + 22, H + 8), P(0, -HW - 22, H + 8)], '#bfc4c8');                 // the concrete face
+      poly(arch, '#121417');
+      ctx.strokeStyle = '#8d9398'; ctx.lineWidth = 2; ctx.beginPath(); arch.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke();
+      const c0 = P(0, -HW - 22, H + 8), c1 = P(0, HW + 22, H + 8); ctx.strokeStyle = '#e3e6e8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.stroke();
+      for (const e of [-HW - 22, HW + 22]){ const q0 = P(-90, e * 0.92, 0), q1 = P(0, e, 0), q2 = P(0, e, 20), q3 = P(-90, e * 0.92, 6); poly([q0, q1, q2, q3], '#a7adb2'); }   // wing walls
     }
   }
   function drawBridges(){
@@ -20004,6 +20075,8 @@
           T[list].push(o);
         }
         for (const b of J.blocks || []) customBlock(L, b);
+        T.tunnels = (J.tunnels || []).filter(t => t.a && t.b).map(t => { const a = { x: t.a[0], y: t.a[1] }, b = { x: t.b[0], y: t.b[1] }; return { a, b, len: Math.hypot(b.x - a.x, b.y - a.y) }; });
+        for (const t of T.tunnels) for (const q of [t.a, t.b]) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => Math.hypot(o.x - q.x, o.y - q.y) > 150 + (o.r || Math.max(o.w || 0, o.h || 0) / 2));
         for (const br of J.bridges || []) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => !inBridge(br, o.x, o.y, -2 * ((o.r || Math.max(o.w || 0, o.h || 0) / 2) + 20)));
         const dirt = km.rect[KIT_RAMP[kit]] ? KIT_RAMP[kit] : base;
         for (const r of J.roads || []){
@@ -20777,7 +20850,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 533 · 16 DEC';
+  const GAME_BUILD = 'BUILD 534 · 16 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -20928,7 +21001,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 533 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 534 · 16 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
