@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 549 · 17 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 550 · 17 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -3093,7 +3093,15 @@
   function tunnelEnter(u, T){
     const ms = T.len / Math.max(20, u.speed || 60) * 1000;
     (state.tunTransit = state.tunTransit || []).push({ u, to: T.to, at: (state.elapsed || 0) + ms });
-    u.boarded = true; u.selected = false; u.nav = null; u.tunKey = null; u.tunUse = null; u.inTunnel = true;
+    u.boarded = true; u.selected = false; u.nav = null; u.tunKey = null; u.tunUse = null; u.tunForce = null; u.inTunnel = true;
+  }
+  function orderTunnel(units, ti, rev){
+    const t = state.terrain.tunnels && state.terrain.tunnels[ti]; if (!t) return;
+    const A = rev ? t.b : t.a, B = rev ? t.a : t.b, L = t.len || 1;
+    const m = MAP_BORDER + 40, ex = Math.max(m, Math.min(WORLD_W - m, B.x + (B.x - A.x) / L * 150)), ey = Math.max(m, Math.min(WORLD_H - m, B.y + (B.y - A.y) / L * 150));
+    units = units.filter(u => u && u.hp > 0 && !u.boarded);
+    orderFormationMove(units, ex, ey, {});
+    for (const u of units) if (!u.flying){ u.tunKey = null; u.tunUse = null; u.tunForce = { from: A, to: B, len: L, ot: u.orderT, gx: u.moveTarget.x, gy: u.moveTarget.y }; }
   }
   function tunnelTick(){
     const L = state.tunTransit; if (!L || !L.length) return;
@@ -3110,8 +3118,9 @@
     const TN = state.terrain && state.terrain.tunnels;
     if (!TN || !TN.length || u.flying) return navWaypoint0(u, fx, fy, dt, isMove);
     const key = Math.round(fx / 25) + ',' + Math.round(fy / 25);
-    if (u.tunKey !== key){ const c = tunnelChoice(u, fx, fy); if (c !== undefined){ u.tunKey = key; u.tunUse = c; } }
-    const T = u.tunUse;
+    if (!u.tunForce && u.tunKey !== key){ const c = tunnelChoice(u, fx, fy); if (c !== undefined){ u.tunKey = key; u.tunUse = c; } }
+    if (u.tunForce && (u.tunForce.ot !== u.orderT || !u.moveTarget || Math.hypot(u.moveTarget.x - u.tunForce.gx, u.moveTarget.y - u.tunForce.gy) > 400)) u.tunForce = null;
+    const T = u.tunForce || u.tunUse;
     if (!T) return navWaypoint0(u, fx, fy, dt, isMove);
     if (Math.hypot(u.x - T.from.x, u.y - T.from.y) < 34 + u.radius){ tunnelEnter(u, T); return { x: u.x, y: u.y }; }
     return navWaypoint0(u, T.from.x, T.from.y, dt, false);
@@ -18360,6 +18369,18 @@
       const pad = mrPadAt(w.x, w.y);                     // a click on a free oil spot: drive there and unpack on it
       if (pad && mrGoDeploy(units[0], pad)){ MR_HOVER = null; cmdMode = null; cmdPreview = null; renderCmdPanel(true); return; }
     }
+    if (mode === 'move' && !(MP.guest && MP.started)){
+      const TNc = state.terrain && state.terrain.tunnels;
+      let hit = null;
+      if (TNc) for (const t of TNc) for (const [A, B] of [[t.a, t.b], [t.b, t.a]]){ const d = Math.hypot(w.x - A.x, w.y - A.y); if (d < 120 && (!hit || d < hit.d)) hit = { d, A, B, t }; }
+      const gr = hit ? units.filter(u => !u.flying) : [];
+      if (gr.length){
+        orderTunnel(units, TNc.indexOf(hit.t), hit.A === hit.t.a ? 0 : 1);
+        spawnMarker('move', hit.A.x, hit.A.y);
+        showMsg(gr.length === 1 ? 'Going through the tunnel' : gr.length + ' units going through the tunnel');
+        formFacing = null; deselectAll(); cmdMode = null; cmdPreview = null; renderCmdPanel(true); return;
+      }
+    }
     if (mode === 'move'){
       const apcT = findUnitAtScreen(ME, sx, sy) || findBuildingAtScreen(ME, sx, sy);
       if (apcT && apcT.capacity && !apcT.constructing && units.some(u => u.category === 'infantry')){
@@ -21145,7 +21166,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 549 · 17 DEC';
+  const GAME_BUILD = 'BUILD 550 · 17 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21296,7 +21317,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 549 · 17 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 550 · 17 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
@@ -23106,6 +23127,7 @@
   orderGuard = cmdify('orderGuard', orderGuard); CMD.wrapped['orderGuard'] = orderGuard;
   orderDefend = cmdify('orderDefend', orderDefend); CMD.wrapped['orderDefend'] = orderDefend;
   fireAtGround = cmdify('fireAtGround', fireAtGround); CMD.wrapped['fireAtGround'] = fireAtGround;
+  orderTunnel = cmdify('orderTunnel', orderTunnel); CMD.wrapped['orderTunnel'] = orderTunnel;
   stopUnits = cmdify('stopUnits', stopUnits); CMD.wrapped['stopUnits'] = stopUnits;
   orderRetreat = cmdify('orderRetreat', orderRetreat); CMD.wrapped['orderRetreat'] = orderRetreat;
   orderBoard = cmdify('orderBoard', orderBoard); CMD.wrapped['orderBoard'] = orderBoard;
