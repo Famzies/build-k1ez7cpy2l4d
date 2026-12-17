@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 548 · 17 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 549 · 17 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -11067,7 +11067,8 @@
       if (sp.img === img || (sp.tinted && Object.values(sp.tinted).includes(img))){
         if (sp.img === img && sp.ready){ sp.ready = false; sp.tinted = {};
           sp.reloads = (sp.reloads || 0) + 1;
-          if (sp.reloads <= 3) setTimeout(() => { sp.img.src = sp.src + (sp.src.includes('?') ? '&' : '?') + 'reload=' + sp.reloads; }, 800 * sp.reloads); }
+          if (sp.reloads <= 3) setTimeout(() => { sp.img.src = sp.src + (sp.src.includes('?') ? '&' : '?') + 'reload=' + sp.reloads; }, 800 * sp.reloads);
+          else sp.failed = true; }                          // gave up: draw plain shapes, never hold the battle for it
         else if (sp.tinted) for (const c in sp.tinted) if (sp.tinted[c] === img) delete sp.tinted[c];
       } }
     if (told.has(src)) return; told.add(src);
@@ -21144,7 +21145,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 548 · 17 DEC';
+  const GAME_BUILD = 'BUILD 549 · 17 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21295,7 +21296,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 548 · 17 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 549 · 17 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
@@ -22556,7 +22557,7 @@
     return !lsNeeds(k).every(x => G[x]);
   }
   // ---- art for the battle on screen (build 518) ----
-  const ART_GATE = { st: null, sig: '', need: [], wait: false, el: null };
+  const ART_GATE = { st: null, sig: '', need: [], wait: false, el: null, lastLeft: -1, t: 0 };
   function artNeeded(){
     const need = new Set(), S = (k) => SPRITES[k] && SPRITES[k].lazy;
     for (const k in state.players){ const P = state.players[k]; if (P && ART_ARMIES[P.faction]) for (const n in SPRITES) if (n.startsWith(P.faction + '_')) need.add(n); }
@@ -22581,11 +22582,18 @@
     if (!state || !state.players || !SPRITES) return false;
     const sig = Object.values(state.players).map(P => P && P.faction).join(',') + '|' + currentMap + '|' + ((state.terrain && state.terrain.blocks && state.terrain.blocks.length) || 0);
     if (ART_GATE.st !== state || ART_GATE.sig !== sig){
-      ART_GATE.st = state; ART_GATE.sig = sig;
+      ART_GATE.st = state; ART_GATE.sig = sig; ART_GATE.lastLeft = -1;
       const need = artNeeded(); ART_GATE.need = [...need];
       for (const k in SPRITES){ if (!SPRITES[k].lazy) continue; if (need.has(k)) artLoad(k); else artDrop(k); }
     }
-    const left = ART_GATE.need.filter(k => !SPRITES[k].ready && !SPRITES[k].failed).length;
+    let left = ART_GATE.need.filter(k => !SPRITES[k].ready && !SPRITES[k].failed).length;
+    const now = performance.now();
+    if (left !== ART_GATE.lastLeft){ ART_GATE.lastLeft = left; ART_GATE.t = now; }
+    if (left > 0 && now - ART_GATE.t > 15000){            // no progress for 15 s: go on without the missing pictures
+      for (const k of ART_GATE.need){ const sp = SPRITES[k];
+        if (!sp.ready && !sp.failed){ sp.failed = true; try { ERRORS.push({ msg: 'art gave up waiting for: ' + k, t: Date.now(), at: 0 }); } catch (e){} } }
+      left = 0;
+    }
     artNote(left, ART_GATE.need.length);
     if (left > 0){ ART_GATE.wait = true; return true; }
     if (ART_GATE.wait){
