@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 547 · 16 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 548 · 17 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -11350,6 +11350,18 @@
       if (fd < s) s = fd;
       taper = Math.min(taper, Math.max(0, Math.min(1, (fd - 20) / 160)));
     }
+    for (const q of w.isles || []){                       // islands: dry land cut out of the water, with a natural coast
+      if (!q.bb){ const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); q.bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+      if (Math.max(q.bb[0] - x, x - q.bb[2], q.bb[1] - y, y - q.bb[3], 0) >= s) continue;
+      let m = Infinity, inside = false; const Q = q.pts;
+      for (let i = 0, j = Q.length - 1; i < Q.length; j = i++){
+        const ax = Q[j][0], ay = Q[j][1], bx = Q[i][0], by = Q[i][1];
+        if ((by > y) !== (ay > y) && x < (ax - bx) * (y - by) / (ay - by) + bx) inside = !inside;
+        const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2));
+        m = Math.min(m, Math.hypot(x - ax - vx * t, y - ay - vy * t));
+      }
+      const d = inside ? -m : m; if (d < s) s = d;
+    }
     for (const b of w.bridges || []){
       const lat = b.ax === 'y' ? x : y, al = b.ax === 'y' ? y : x;
       taper = Math.min(taper, Math.min(1, Math.max(Math.abs(lat - b.c) - b.hw - 30, b.a0 - al, al - b.a1, 0) / 160));
@@ -14573,7 +14585,7 @@
     } else if (ws.kind === 'band'){
       T.water = { kind: 'band', cx: WORLD_W/2, cy: WORLD_H/2, hw: ws.hw, rx: 1, ry: 1, bridges: ws.bridges.map(b => Object.assign({}, b)), shimmer: [], edgeNoise: [] };
     } else if (ws.kind === 'shapes'){
-      T.water = { kind: 'shapes', cx: WORLD_W/2, cy: WORLD_H/2, rx: 1, ry: 1, shapes: JSON.parse(JSON.stringify(ws.shapes)), fords: (ws.fords || []).map(o => Object.assign({}, o)), bridges: (ws.bridges || []).map(o => Object.assign({}, o)), shimmer: [], edgeNoise: [] };
+      T.water = { kind: 'shapes', cx: WORLD_W/2, cy: WORLD_H/2, rx: 1, ry: 1, shapes: JSON.parse(JSON.stringify(ws.shapes)), fords: (ws.fords || []).map(o => Object.assign({}, o)), bridges: (ws.bridges || []).map(o => Object.assign({}, o)), isles: (ws.isles || []).map(o => ({ pts: o.pts.map(p => p.slice()) })), shimmer: [], edgeNoise: [] };
     } else if (ws.kind === 'none'){
       noWater(T);
     } else {
@@ -14775,9 +14787,49 @@
   const GROUND_K = 0.75;          // canvas pixels per world unit
   const TILE_WORLD = 300;         // a ground tile covers this many world units
   // tracks: a soft wide edge, then the track itself, round at the bends
+  function tracksJoin(L){
+    const J = [], segs = [];
+    L.forEach((P, n) => { for (let k = 0; k + 1 < P.pts.length; k++) segs.push({ a: P.pts[k], b: P.pts[k + 1], w: P.w, n }); });
+    const near = (q, S) => { const dx = S.b.x - S.a.x, dy = S.b.y - S.a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - S.a.x) * dx + (q.y - S.a.y) * dy) / l2)); return Math.hypot(q.x - S.a.x - dx * t, q.y - S.a.y - dy * t); };
+    L.forEach((P, n) => [P.pts[0], P.pts[P.pts.length - 1]].forEach(q => { const t = segs.filter(S => S.n !== n && near(q, S) < S.w / 2 + 6); if (t.length) J.push({ x: q.x, y: q.y, r: Math.max(P.w, ...t.map(S => S.w)) * 0.85 }); }));
+    for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++){ const A = segs[i], B = segs[j]; if (A.n === B.n) continue;
+      const rx = A.b.x - A.a.x, ry = A.b.y - A.a.y, qx = B.b.x - B.a.x, qy = B.b.y - B.a.y, d = rx * qy - ry * qx; if (Math.abs(d) < 1e-6) continue;
+      const t = ((B.a.x - A.a.x) * qy - (B.a.y - A.a.y) * qx) / d, u = ((B.a.x - A.a.x) * ry - (B.a.y - A.a.y) * rx) / d;
+      if (t > 0 && t < 1 && u > 0 && u < 1) J.push({ x: A.a.x + rx * t, y: A.a.y + ry * t, r: Math.max(A.w, B.w) * 0.85 }); }
+    return J;
+  }
+  function paintTracks(g, K, L, surf, edge, rut){
+    if (!L.length) return;
+    const J = tracksJoin(L), widths = [...new Set(L.map(P => P.w))].sort((a, b) => b - a);
+    const shape = (w) => { g.beginPath(); for (const P of L) if (P.w === w) P.pts.forEach((q, i) => i ? g.lineTo(q.x * K, q.y * K) : g.moveTo(q.x * K, q.y * K)); };
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = edge;
+    for (const w of widths){ shape(w); g.globalAlpha = 0.6; g.lineWidth = w * 1.5 * K; g.stroke(); g.globalAlpha = 1; g.lineWidth = w * 1.05 * K; g.stroke(); }   // trodden edges
+    g.strokeStyle = surf; g.globalAlpha = 0.75;
+    for (const w of widths){ shape(w); g.lineWidth = w * K; g.stroke(); }                                                                                  // the track surface
+    g.globalAlpha = 1; g.strokeStyle = rut;
+    for (const P of L){                                                                                                                                       // wheel ruts, broken at junctions
+      g.lineWidth = Math.max(1.5, P.w * 0.08 * K); g.beginPath();
+      for (const off of [P.w * 0.22, -P.w * 0.22]){
+        const O = P.pts.map((q, i) => { const a = P.pts[Math.max(0, i - 1)], b = P.pts[Math.min(P.pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: q.x - (b.y - a.y) / l * off, y: q.y + (b.x - a.x) / l * off }; });
+        let down = false;
+        for (let k = 0; k + 1 < O.length; k++){ const a = O[k], b = O[k + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8));
+          for (let s = k ? 1 : 0; s <= n; s++){ const x = a.x + (b.x - a.x) * s / n, y = a.y + (b.y - a.y) * s / n, cut = J.some(j => Math.hypot(x - j.x, y - j.y) < j.r);
+            if (cut){ down = false; continue; } if (down) g.lineTo(x * K, y * K); else { g.moveTo(x * K, y * K); down = true; } } }
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
   function paintPaths(g, K, kit){
     const T = state.terrain;
+    const merged = ((T && T.paths) || []).filter(P => P.merge && kit.meta.rect[P.key]);
+    for (const key of [...new Set(merged.map(P => P.key))]){
+      const src = kitCanvas(kit, key), p = g.createPattern(src, 'repeat'), s = TILE_WORLD * K / kit.meta.rect[key][2];
+      p.setTransform(new DOMMatrix([s, 0, 0, s, 0, 0]));
+      paintTracks(g, K, merged.filter(P => P.key === key), p, 'rgba(80,60,40,0.22)', 'rgba(60,42,26,0.35)');
+    }
     for (const P of (T && T.paths) || []){
+      if (P.merge) continue;
       if (!kit.meta.rect[P.key]) continue;
       const src = kitCanvas(kit, P.key), p = g.createPattern(src, 'repeat'), s = TILE_WORLD * K / kit.meta.rect[P.key][2];
       p.setTransform(new DOMMatrix([s, 0, 0, s, 0, 0]));
@@ -14812,10 +14864,13 @@
       const AV = T.avenues, ak = kit.meta.rect.asphalt ? kit : SPRITES.metro;
       const p = g.createPattern(kitCanvas(ak, 'asphalt'), 'repeat'), sc = TILE_WORLD * K / ak.meta.rect.asphalt[2];
       p.setTransform(new DOMMatrix([sc, 0, 0, sc, 0, 0]));
-      const line = (A) => { g.beginPath(); A.pts.forEach((q, i) => i ? g.lineTo(q.x * K, q.y * K) : g.moveTo(q.x * K, q.y * K)); if (A.loop) g.closePath(); };
-      const pass = (fn) => { for (const A of AV){ g.save(); g.lineCap = A.loop ? 'butt' : 'square'; g.lineJoin = 'miter'; g.miterLimit = 3; fn(A); g.restore(); } };
-      pass(A => { line(A); g.strokeStyle = '#b9aa94'; g.lineWidth = (A.w + 18) * K; g.stroke(); });                 // kerbs and pavement
-      pass(A => { line(A); g.strokeStyle = p; g.lineWidth = A.w * K; g.stroke(); });                                 // asphalt
+      // roads from the map builder know which ends join another road: those stop flat at its centre line, free ends get a square end
+      const ext = (A, e) => { const P = A.pts.map(q => ({ x: q.x, y: q.y })), n = P.length, out = (q, r) => { const l = Math.hypot(q.x - r.x, q.y - r.y) || 1; q.x += (q.x - r.x) / l * e; q.y += (q.y - r.y) / l * e; };
+        if (!A.ends[0]) out(P[0], A.pts[1]); if (!A.ends[1]) out(P[n - 1], A.pts[n - 2]); return P; };
+      const line = (A, e) => { g.beginPath(); (A.ends && e ? ext(A, e) : A.pts).forEach((q, i) => i ? g.lineTo(q.x * K, q.y * K) : g.moveTo(q.x * K, q.y * K)); if (A.loop) g.closePath(); };
+      const pass = (fn) => { for (const A of AV){ g.save(); g.lineCap = A.loop || A.ends ? 'butt' : 'square'; g.lineJoin = 'miter'; g.miterLimit = 3; fn(A); g.restore(); } };
+      pass(A => { line(A, A.w / 2 + 9); g.strokeStyle = '#b9aa94'; g.lineWidth = (A.w + 18) * K; g.stroke(); });                 // kerbs and pavement
+      pass(A => { line(A, A.w / 2); g.strokeStyle = p; g.lineWidth = A.w * K; g.stroke(); });                                 // asphalt
       pass(A => { g.lineCap = 'butt'; line(A); g.strokeStyle = 'rgba(240,200,80,0.85)'; g.lineWidth = Math.max(1, 3 * K); g.setLineDash([26 * K, 22 * K]); g.stroke(); });   // centre lines
       // junctions: where a road's end or bend touches another road, or two roads cross, a plain asphalt square (no dashes)
       const segs = []; for (const A of AV) for (let k = 0; k + 1 < A.pts.length + (A.loop ? 1 : 0); k++) segs.push({ a: A.pts[k], b: A.pts[(k + 1) % A.pts.length], w: A.w, A });
@@ -16051,7 +16106,7 @@
       const kk = o.kit ? SPRITES[o.kit] : kit;
       if (!o.sprite || !kk || !kk.ready || !kk.meta.rect[o.sprite] || !kk.meta.props[o.sprite] || !civVis(V, o.x, o.y, 140)) continue;
       const [x, y, w, h] = kk.meta.rect[o.sprite], [ax, ay] = kk.meta.props[o.sprite], q = project(o.x, o.y);
-      ctx.save(); ctx.translate(q.x, q.y); ctx.transform(1, 0, -SUN.kx, -SUN.ky, 0, 0);
+      ctx.save(); ctx.translate(q.x, q.y); ctx.transform(1, 0, -SUN.kx, -SUN.ky, 0, 0); if (o.flip) ctx.scale(-1, 1);
       ctx.drawImage(kk === kit ? sh : otherShadowSheet(kk), x, y, w, h, -ax / 2, -ay / 2, w / 2, h / 2);
       ctx.restore();
     }
@@ -16146,7 +16201,7 @@
       const sh = windAt(o.x, o.x * 0.013 + o.y * 0.007) * (o.sprite === 'reeds' || o.sprite === 'bush' || o.sprite === 'shrub' ? 0.06 : 0.035);
       const cr = Math.min(w, 120) / 7, ao = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cr); ao.addColorStop(0, 'rgba(0,0,0,0.32)'); ao.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = ao; ctx.beginPath(); ctx.ellipse(p.x, p.y, cr, cr * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.save(); ctx.translate(p.x, p.y); ctx.transform(1, 0, sh, 1, 0, 0);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.transform(1, 0, sh, 1, 0, 0); if (o.flip) ctx.scale(-1, 1);
       ctx.drawImage(sheetPic(kit), x, y, w, h, -ax/2, -ay/2, w/2, h/2);
       ctx.restore();
       return;
@@ -16155,7 +16210,8 @@
     const cr = Math.min(w, 120) / 7;
     const ao = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, cr); ao.addColorStop(0, 'rgba(0,0,0,0.32)'); ao.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = ao; ctx.beginPath(); ctx.ellipse(p.x, p.y, cr, cr * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.drawImage(sheetPic(kit), x, y, w, h, p.x - ax/2, p.y - ay/2, w/2, h/2);
+    if (o.flip){ ctx.save(); ctx.translate(p.x, p.y); ctx.scale(-1, 1); ctx.drawImage(sheetPic(kit), x, y, w, h, -ax/2, -ay/2, w/2, h/2); ctx.restore(); }
+    else ctx.drawImage(sheetPic(kit), x, y, w, h, p.x - ax/2, p.y - ay/2, w/2, h/2);
     if (o.fire){
       // burning drums and flare stacks flicker
       const t = state.time * 0.015 + o.x;
@@ -20295,7 +20351,7 @@
       rampTile: J.rampTile && km.rect[J.rampTile] ? J.rampTile : km.rect[KIT_RAMP[kit]] ? KIT_RAMP[kit] : km.rect.tile1 ? 'tile1' : base,
       custom: true, shot: J.shot ? J.shot + v : undefined, thumb: J.thumb ? J.thumb + v : undefined,
       ground: { base, patches: [], spots: J.spots || [] },
-      water: J.water && J.water.length ? { kind: 'shapes', shapes: J.water, fords: J.fords || [], bridges: J.bridges || [] } : { kind: 'none' },
+      water: J.water && J.water.length ? { kind: 'shapes', shapes: J.water, fords: J.fords || [], bridges: J.bridges || [], isles: (J.isles || []).filter(q => q.pts && q.pts.length > 2) } : { kind: 'none' },
       grade: GRADES[J.grade || KIT_GRADE[kit]] || GRADES.woods, weather: J.weather || undefined,
       bases: st.map(q => [q.x, q.y]), ramps,
       mesas: (J.hills || []).map(q => [q.x, q.y, q.w, q.h, q.sheer ? [] : q.ramps && q.ramps.length ? q.ramps : ['n', 's', 'e', 'w'], q.elev || 55, q.base || 0]),
@@ -20308,6 +20364,7 @@
         for (const p of J.props || []){
           const list = p.list === 'trees' || p.list === 'bushes' ? p.list : 'rocks', o = { x: p.x, y: p.y, r: p.r || 14, sprite: p.sprite, keep: true };
           if (p.kit && p.kit !== kit) o.kit = p.kit;
+          if (p.flip) o.flip = true;
           T[list].push(o);
         }
         for (const b of J.blocks || []) customBlock(L, b);
@@ -20319,8 +20376,8 @@
         for (const r of J.roads || []){
           if (!r.pts || r.pts.length < 2) continue;
           const pts = r.pts.map(([x, y]) => ({ x, y })), w = Math.max(20, Math.min(240, r.w || 70));
-          if (r.style === 'paved') T.avenues.push({ pts, w });
-          else T.paths.push({ pts, w, key: dirt });
+          if (r.style === 'paved') T.avenues.push(r.ends ? { pts, w, ends: r.ends.slice() } : { pts, w });
+          else T.paths.push({ pts, w, key: dirt, merge: true });
           if (r.fast) (T.fastLines = T.fastLines || []).push({ pts, w });
         }
       }
@@ -21087,7 +21144,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 547 · 16 DEC';
+  const GAME_BUILD = 'BUILD 548 · 17 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21238,7 +21295,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 547 · 16 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 548 · 17 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
