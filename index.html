@@ -1542,7 +1542,7 @@
       </div>
       <div class="mm-armies"><small>Six armies &middot; One world</small><div id="mmArmies"></div></div>
       <div class="footer-brand">&copy; PRESS START</div>
-      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 550 · 17 DEC</div>
+      <div class="footer-brand" style="margin-top:6px;opacity:0.7">BUILD 551 · 18 DEC</div>
       <button id="menuSound" aria-label="Sound on or off"></button>
     </div>
     <div id="scrOnline" class="screen st2 on2">
@@ -9023,6 +9023,7 @@
     if (state.terrain && state.terrain.plateaus){
       for (const p of state.terrain.plateaus) drawPlateau(p);
     }
+    try { drawTunnels(); } catch (e){ reportError('tunnels', e); }
     if (state.terrain && state.terrain.blocks && KIT()) for (const bl of state.terrain.blocks) if (bl.under) drawBlock(bl);
     drawOilFields();
     drawRefinerySpots();
@@ -15285,7 +15286,6 @@
     ctx.restore();
     drawWaterAnim();
     drawBridges();
-    drawTunnels();
     return true;
   }
   // bridges and fords: the painted piece is stretched from bank to bank
@@ -15338,11 +15338,27 @@
       }
     }
   }
+  const TUN_ANCH = {"forest":{"f":[314,415],"b":[444,229]},"snow":{"f":[318,404],"b":[449,231]},"desert":{"f":[320,408],"b":[447,235]},"farm":{"f":[308,421],"b":[447,238]},"swamp":{"f":[303,410],"b":[445,225]},"islands":{"f":[332,474],"b":[445,231]},"urban":{"f":[316,455],"b":[445,231]},"metro":{"f":[326,439],"b":[452,232]},"city":{"f":[306,415],"b":[448,227]}}, TUN_K = 0.64, TUN_PIC = {};
+  function tunPic(kit){
+    if (!TUN_ANCH[kit]) return null;
+    let s = TUN_PIC[kit];
+    if (!s){ s = TUN_PIC[kit] = { img: new Image(), ready: false }; s.img.onload = () => { s.ready = true; }; s.img.src = 'assets/kit/tunnel_' + kit + '.webp'; }
+    return s.ready ? s.img : null;
+  }
   function drawTunnels(){
     const TN = state.terrain && state.terrain.tunnels; if (!TN || !TN.length) return;
-    const V = civView();
+    const V = civView(), kit = (MAP() && MAP().kit) || 'forest', pic = tunPic(kit), an = TUN_ANCH[kit];
     for (const t of TN) for (const [A, B] of [[t.a, t.b], [t.b, t.a]]){
-      if (!civVis(V, A.x, A.y, 200)) continue;
+      if (!civVis(V, A.x, A.y, 360)) continue;
+      if (pic){
+        const q0 = projectFlat(A.x, A.y), q1 = projectFlat(A.x + (B.x - A.x) / (t.len || 1) * 50, A.y + (B.y - A.y) / (t.len || 1) * 50);
+        const sx = q1.x - q0.x, sy = q1.y - q0.y, front = sy < 0, flip = front ? sx < 0 : sx > 0, c = front ? 0 : 1, a = front ? an.f : an.b;
+        const p = project(A.x, A.y);
+        ctx.save(); ctx.translate(p.x, p.y); if (flip) ctx.scale(-1, 1);
+        ctx.drawImage(pic, c * 640, 0, 640, 640, -a[0] * TUN_K, -a[1] * TUN_K, 640 * TUN_K, 640 * TUN_K);
+        ctx.restore();
+        continue;
+      }
       const dx = (B.x - A.x) / (t.len || 1), dy = (B.y - A.y) / (t.len || 1), nx = -dy, ny = dx;        // into the tunnel, and across it
       const P = (al, lat, z) => { const q = project(A.x + dx * al + nx * lat, A.y + dy * al + ny * lat); return { x: q.x, y: q.y - (z || 0) }; };
       const poly = (pts, fill) => { ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
@@ -20392,7 +20408,7 @@
         for (const b of J.blocks || []) customBlock(L, b);
         for (const f of J.fields || []) if (Array.isArray(f) && f.length >= 5 && f.slice(0, 4).every(Number.isFinite)) T.fields.push([f[0], f[1], f[2], f[3], String(f[4]), !!f[5]]);
         T.tunnels = (J.tunnels || []).filter(t => t.a && t.b).map(t => { const a = { x: t.a[0], y: t.a[1] }, b = { x: t.b[0], y: t.b[1] }; return { a, b, len: Math.hypot(b.x - a.x, b.y - a.y) }; });
-        for (const t of T.tunnels) for (const q of [t.a, t.b]) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => Math.hypot(o.x - q.x, o.y - q.y) > 150 + (o.r || Math.max(o.w || 0, o.h || 0) / 2));
+        for (const t of T.tunnels) for (const q of [t.a, t.b]) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => Math.hypot(o.x - q.x, o.y - q.y) > 230 + (o.r || Math.max(o.w || 0, o.h || 0) / 2));
         for (const br of J.bridges || []) for (const k of ['trees', 'rocks', 'bushes', 'blocks']) T[k] = T[k].filter(o => !inBridge(br, o.x, o.y, -2 * ((o.r || Math.max(o.w || 0, o.h || 0) / 2) + 20)));
         const dirt = km.rect[KIT_RAMP[kit]] ? KIT_RAMP[kit] : base;
         for (const r of J.roads || []){
@@ -21166,7 +21182,7 @@
     lanBind();
     return { send: (m) => L.send(m), listen: (fn) => { LAN_RX.ls = fn; } };
   }
-  const GAME_BUILD = 'BUILD 550 · 17 DEC';
+  const GAME_BUILD = 'BUILD 551 · 18 DEC';
   // the small banner while waiting for someone, or after a desync
   function lsUi(){
     let el = document.getElementById('lsWait');
@@ -21317,7 +21333,7 @@
         show('<div style="font:800 34px system-ui;color:' + (pass ? '#6fd36f' : '#ff5a4a') + '">' + (pass ? 'PASS' : 'FAIL') + '</div>'
           + '<div>' + ok + ' of ' + (ok + bad) + ' checkpoints match the Mac reference (' + END.toLocaleString() + ' steps, ' + mins + ' min).</div>'
           + (first ? '<div style="margin-top:6px">First difference at step <b>' + first.step + '</b>: got ' + first.got + ', expected ' + first.want + '</div>' : '')
-          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 550 · 17 DEC' + ' &middot; ' + sys + '</div>'
+          + '<div style="color:#8f8873;font-size:12px;margin-top:10px;word-break:break-all">' + 'BUILD 551 · 18 DEC' + ' &middot; ' + sys + '</div>'
           + '<div style="color:#8f8873;font-size:12px;margin-top:6px">Send a screenshot of this box.</div>');
       }
     };
